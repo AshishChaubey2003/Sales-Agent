@@ -1,0 +1,87 @@
+# DevOps Guide
+
+Decisions and workflow for the Part 1 foundation.
+
+## Decisions and reasons
+
+| Area | Decision | Reason |
+|---|---|---|
+| Python | 3.11 locally and in Docker and CI | One version everywhere avoids "works on my machine" |
+| Dependencies | pip-tools lock files (`requirements.lock`, `requirements-dev.lock`) | Exact, reproducible versions with plain pip |
+| Docker image | Single-stage `python:3.11-slim` | No compiled dependencies yet, so multi-stage adds complexity without benefit. Revisit when heavy libraries arrive |
+| Image contents | Runtime lock only | Dev tools (Ruff, Pytest) stay out of the image |
+| Container user | Non-root (uid 10001) | Limits damage if the app is compromised |
+| Compose | api, postgres, redis | Postgres and Redis are prepared for later phases |
+| Host ports | Only the API is published (default 8001) | Database and cache are not reachable from outside Docker |
+| CI | GitHub Actions, `contents: read` only | Least privilege, no deploy, no registry push |
+
+## Docker and Compose
+
+- The build context is the repository root and the Dockerfile is `infra/docker/Dockerfile`.
+- Requirements are copied and installed before the application code, so code changes reuse the cached dependency layer.
+- Inside the Compose network the API reaches `postgres:5432` and `redis:6379` by service name.
+- `api` starts only after `postgres` and `redis` report healthy.
+- Named volumes: `postgres_data`, `redis_data`. They survive `docker compose down`. `docker compose down -v` deletes them and all database data.
+- Compose project name is `voice-sales-agent`. Other local projects use their own names and volumes; do not delete volumes you did not create for this project.
+
+## Local commands (PowerShell on Windows)
+
+    docker compose build                         # build images
+    docker compose up -d --build                 # start the whole stack
+    docker compose ps                            # container health
+    docker compose logs -f api                   # follow API logs
+    docker compose down                          # stop (volumes kept)
+    docker compose exec api python -c "print('ok')"   # runs inside the Linux container
+
+Quality tools run on Windows from `backend` using the virtual environment:
+
+    .\.venv\Scripts\python.exe -m ruff check .
+    .\.venv\Scripts\python.exe -m ruff format --check .
+    .\.venv\Scripts\python.exe -m pyright
+    .\.venv\Scripts\python.exe -m pytest
+    .\.venv\Scripts\python.exe -m pip_audit -r requirements-dev.lock
+
+After changing dependencies in `pyproject.toml`, regenerate the lock files (see README) and rebuild: `docker compose up -d --build`.
+
+## Known local issues
+
+- **401 from Docker Hub when pulling a public image:** stale saved login. Run `docker logout`, then pull again.
+- **Port already allocated:** another container or program uses the port. Change `API_HOST_PORT` in `.env`.
+
+## CI workflow
+
+File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull requests to `main`, manual dispatch.
+
+- Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, Pytest with coverage, pip-audit.
+- Job `docker-build`: builds the image using the project Dockerfile. Nothing is pushed.
+- A failing step fails the job and the check.
+
+### Action pinning
+
+Actions currently use version tags (`actions/checkout@v4`, `actions/setup-python@v5`). Tags can move. Planned hardening: replace them with full commit SHAs copied from the official action repositories (with the version in a comment), once verified. Until then this is a known gap.
+
+## Git workflow
+
+- `main`: stable integration branch. `feature/*` and `fix/*` for work.
+- Flow: branch, implement, run local checks, push, open a Pull Request, wait for green checks, review, merge.
+
+## Branch protection (manual GitHub setup)
+
+Status: not configured yet. To set it up, open the repository on GitHub, then Settings, Rules, Rulesets, New ruleset, New branch ruleset:
+
+1. Name it `protect-main`, set Enforcement to Active.
+2. Target branch: default branch (`main`).
+3. Enable "Restrict deletions" and "Block force pushes".
+4. Enable "Require a pull request before merging".
+5. Enable "Require status checks to pass" and add `Lint, types, tests, audit` and `Docker image build`.
+6. Save. A required check only appears in the picker after it has run at least once.
+
+Note: rulesets on private repositories may depend on your GitHub plan. If the option is unavailable, record it as blocked rather than assuming protection exists.
+
+## Security baseline
+
+- `.env` is ignored by Git; only `.env.example` is committed.
+- No credentials in Dockerfile, Compose or workflow files.
+- API container: non-root user, `cap_drop: ALL`, `no-new-privileges`.
+- Postgres and Redis not published on the host.
+- Dependencies pinned and audited with pip-audit in CI.
