@@ -1,4 +1,4 @@
-# Voice Sales Agent V2
+# Sales Agent 
 
 Multi-tenant AI sales assistant platform (chat and real-time voice). This repository is built from scratch in phases.
 
