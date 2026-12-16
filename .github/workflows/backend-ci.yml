@@ -50,3 +50,14 @@ jobs:
 
       - name: Dependency audit
         run: python -m pip_audit -r requirements-dev.lock
+
+  docker-build:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build API image (no push)
+        run: docker build -f infra/docker/Dockerfile -t voice-sales-agent-api:ci .
