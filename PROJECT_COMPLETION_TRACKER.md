@@ -28,4 +28,5 @@ Every VERIFIED item lists its evidence.
 | Failing check blocks CI | NOT STARTED | Not yet demonstrated with a deliberate failing run |
 | Branch protection / ruleset | NOT STARTED | Manual GitHub setup pending, see docs/DEVOPS.md |
 | Actions pinned to commit SHAs | NOT STARTED | Currently version tags |
-| Docs merged to main and CI green on main | IN PROGRESS | Documentation added on feature/docker-foundation |
+| Docs merged to main and CI green on main | VERIFIED | PR #1 merged (merge commit de20cc2); Backend CI run #4 on main succeeded in 21s; run #5 (commit 7f2e2a4) on main also succeeded |
+| Direct pushes to main are possible | OPEN RISK | Commit 7f2e2a4 was pushed straight to main through the GitHub web editor, which shows main is unprotected |
