@@ -185,6 +185,187 @@ erDiagram
 - The agent reads price, availability and hours only through these tables. Availability carries a freshness timestamp so stale stock can be detected.
 - FAQs are exact, published answers served by SQL and full-text search. They are not embedded in the MVP.
 
+## 5. ERD 3: Knowledge base and RAG
+
+```mermaid
+erDiagram
+    tenants ||--o{ documents : owns
+    documents ||--o{ document_versions : versions
+    document_versions ||--o{ document_chunks : contains
+    document_versions ||--o{ ingestion_jobs : processed_by
+    document_chunks ||--o{ chunk_embeddings : embedded_as
+    embedding_models ||--o{ chunk_embeddings : produced
+
+    documents {
+        uuid id PK
+        uuid tenant_id FK
+        text title
+        text source_type "upload, url, api"
+        text status "active, archived"
+        uuid created_by FK
+        timestamptz created_at
+    }
+    document_versions {
+        uuid id PK
+        uuid tenant_id FK
+        uuid document_id FK
+        int version_no
+        text content_hash
+        text storage_uri
+        text status "uploaded, validating, parsing, chunking, embedding, verifying, ready, active, superseded, failed, quarantined"
+        timestamptz created_at
+        timestamptz activated_at
+    }
+    ingestion_jobs {
+        uuid id PK
+        uuid tenant_id FK
+        uuid document_version_id FK
+        text stage
+        text status "queued, running, succeeded, failed"
+        int attempts
+        text error_code
+        timestamptz started_at
+        timestamptz finished_at
+    }
+    document_chunks {
+        uuid id PK
+        uuid tenant_id FK
+        uuid document_version_id FK
+        int chunk_index
+        text content
+        text content_hash
+        text section_path
+        int page_from
+        int page_to
+        int token_count
+        tsvector fts
+    }
+    embedding_models {
+        uuid id PK
+        text name "for example bge-m3"
+        text version
+        int dimension
+        text provider
+    }
+    chunk_embeddings {
+        uuid chunk_id PK, FK
+        uuid embedding_model_id PK, FK
+        uuid tenant_id FK
+        int dimension "CHECK equals 1024"
+        vector embedding "1024 dimensions"
+        timestamptz created_at
+    }
+```
+
+- A version moves through the ingestion states in order. Only a version that passed verification can become active, and activation (supersede the old version, activate the new one) happens in one transaction.
+- Retrieval reads only chunks of the active version, so a half-ingested or failed upload is never searchable.
+- Superseded versions are kept while any message citation points at them, so evidence stays traceable to its original source.
+## 6. ERD 4: Conversations, messages and voice
+
+```mermaid
+erDiagram
+    tenants ||--o{ conversations : owns
+    conversations ||--o{ widget_sessions : connects_via
+    conversations ||--o{ messages : contains
+    conversations ||--o{ conversation_summaries : summarized_by
+    conversations ||--o{ voice_sessions : has
+    widget_sessions |o--o{ voice_sessions : carries
+    voice_sessions ||--o{ voice_session_events : records
+    voice_sessions |o--o{ messages : produced
+    messages |o--o{ voice_session_events : built_from
+    messages ||--o{ message_citations : cites
+    document_chunks ||--o{ message_citations : evidence_for
+
+    conversations {
+        uuid id PK
+        uuid tenant_id FK
+        uuid widget_config_id FK
+        text status "active, closed, handed_off"
+        bigint last_seq "message counter"
+        timestamptz started_at
+        timestamptz last_activity_at
+        timestamptz ended_at
+        timestamptz expires_at "retention"
+    }
+    widget_sessions {
+        uuid id PK
+        uuid tenant_id FK
+        uuid conversation_id FK
+        text jti UK
+        text channel "chat, voice"
+        text origin
+        text ip_hash
+        timestamptz issued_at
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    messages {
+        uuid id PK
+        uuid tenant_id FK
+        uuid conversation_id FK
+        bigint seq "UK per conversation"
+        text role "customer, assistant, system, human_agent"
+        text source "text, voice"
+        text content
+        text client_message_id "idempotency, nullable"
+        uuid voice_session_id FK "nullable"
+        timestamptz created_at
+    }
+    conversation_summaries {
+        uuid id PK
+        uuid tenant_id FK
+        uuid conversation_id FK
+        bigint up_to_seq
+        text summary
+        text model
+        timestamptz created_at
+    }
+    message_citations {
+        uuid message_id PK, FK
+        uuid chunk_id PK, FK
+        uuid tenant_id FK
+        uuid document_version_id FK
+        int rank
+    }
+    voice_sessions {
+        uuid id PK
+        uuid tenant_id FK
+        uuid conversation_id FK
+        uuid widget_session_id FK
+        text status "connecting, active, reconnecting, ended, failed"
+        text pipeline_version
+        text stt_provider
+        text tts_provider
+        bool recording_enabled "default false"
+        timestamptz started_at
+        timestamptz ended_at
+        text end_reason
+    }
+    voice_session_events {
+        bigint id PK
+        uuid tenant_id FK
+        uuid voice_session_id FK
+        int seq
+        text event_type "segment_accepted, segment_rejected, segment_uncertain, overlap_detected, speaker_change, barge_in, turn_completed, reconnect, error"
+        timestamptz occurred_at
+        real speech_probability
+        real noise_probability
+        real speech_clarity
+        real transcription_confidence "null if STT did not run"
+        bool overlapping_speech
+        int speaker_count_estimate
+        real customer_speaker_confidence
+        text audio_quality_status
+        bool accepted_for_conversation
+        text reason_code
+        uuid message_id FK "nullable"
+        jsonb detail
+    }
+```
+
+- One conversation can have many widget sessions (reconnects, switching from chat to voice), so continuity survives a dropped connection.
+- Voice events store scores and decisions only. No raw audio is stored. Rejected or uncertain segments are never transcribed or stored as text, so background speakers' words never reach the database.
+- A customer turn is built from one or more accepted segments. The turn_completed event points to the message it produced.
 ## 7. ERD 5: Sales operations
 
 ```mermaid
