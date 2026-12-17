@@ -58,7 +58,7 @@ File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull request
 
 ### Action pinning
 
-Actions currently use version tags (`actions/checkout@v4`, `actions/setup-python@v5`). Tags can move. Planned hardening: replace them with full commit SHAs copied from the official action repositories (with the version in a comment), once verified. Until then this is a known gap.
+Actions are pinned to full commit SHAs with the version in a comment (`actions/checkout` v4.3.1, `actions/setup-python` v5.5.0). SHAs were copied with `git ls-remote` from the official repositories, not typed from memory. To update: look up the new tag SHA, replace it, and confirm CI is green in a pull request.
 
 ## Git workflow
 
