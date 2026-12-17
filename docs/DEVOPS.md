@@ -67,7 +67,7 @@ Actions currently use version tags (`actions/checkout@v4`, `actions/setup-python
 
 ## Branch protection (manual GitHub setup)
 
-Status: not configured yet. To set it up, open the repository on GitHub, then Settings, Rules, Rulesets, New ruleset, New branch ruleset:
+Status: configured and verified (ruleset `protect-main`). Rulesets are not enforced on private repositories on the free plan, so this repository is public. Required check names must match the job names exactly (`Lint, types, tests, audit`, `Docker image build`). A direct push to main is rejected with GH013. To set it up, open the repository on GitHub, then Settings, Rules, Rulesets, New ruleset, New branch ruleset:
 
 1. Name it `protect-main`, set Enforcement to Active.
 2. Target branch: default branch (`main`).
