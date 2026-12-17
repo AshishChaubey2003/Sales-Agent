@@ -26,7 +26,7 @@ Every VERIFIED item lists its evidence.
 | GitHub Actions workflow valid | VERIFIED | Workflow runs executed on GitHub |
 | CI succeeds on GitHub | VERIFIED | Run #1 on main and both pull request checks succeeded |
 | Failing check blocks CI | NOT STARTED | Not yet demonstrated with a deliberate failing run |
-| Branch protection / ruleset | NOT STARTED | Manual GitHub setup pending, see docs/DEVOPS.md |
+| Branch protection / ruleset | VERIFIED | Ruleset protect-main active (repo made public, since rulesets were not enforced on the private repo). API lists deletion, non_fast_forward, pull_request and required_status_checks (Lint, types, tests, audit; Docker image build). Direct push to main was rejected with GH013 on 2026-12-17 |
 | Actions pinned to commit SHAs | NOT STARTED | Currently version tags |
 | Docs merged to main and CI green on main | VERIFIED | PR #1 merged (merge commit de20cc2); Backend CI run #4 on main succeeded in 21s; run #5 (commit 7f2e2a4) on main also succeeded |
-| Direct pushes to main are possible | OPEN RISK | Commit 7f2e2a4 was pushed straight to main through the GitHub web editor, which shows main is unprotected |
+| Direct pushes to main are blocked | VERIFIED | Earlier direct pushes (7f2e2a4, d4da996) happened before the ruleset was enforced. After the fix, pushing to main was rejected with GH013 |
