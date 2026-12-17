@@ -2,7 +2,7 @@
 
 | Phase | Scope | Status |
 |---|---|---|
-| Part 1 | Repository, Docker, Compose, GitHub Actions CI | IN PROGRESS |
+| Part 1 | Repository, Docker, Compose, GitHub Actions CI | VERIFIED |
 | Phase 0 | Architecture, ERD, API contracts, threat model, voice and audio design | NOT STARTED |
 | Phase 1 | Backend and security: authentication, tenant isolation, PostgreSQL, RLS, audit | NOT STARTED |
 | Phase 2 | AI and RAG: providers, ingestion, hybrid retrieval, LangGraph, guardrails, evaluations | NOT STARTED |
