@@ -27,6 +27,6 @@ Every VERIFIED item lists its evidence.
 | CI succeeds on GitHub | VERIFIED | Run #1 on main and both pull request checks succeeded |
 | Failing check blocks CI | VERIFIED | Test PR with a deliberate unused import (commit 857dbe3): Lint, types, tests, audit failed after 21s, the Merge pull request button was disabled while both checks were marked Required. PR closed without merging |
 | Branch protection / ruleset | VERIFIED | Ruleset protect-main active (repo made public, since rulesets were not enforced on the private repo). API lists deletion, non_fast_forward, pull_request and required_status_checks (Lint, types, tests, audit; Docker image build). Direct push to main was rejected with GH013 on 2026-12-17 |
-| Actions pinned to commit SHAs | NOT STARTED | Currently version tags |
+| Actions pinned to commit SHAs | VERIFIED | actions/checkout pinned to v4.3.1 and actions/setup-python to v5.5.0 by commit SHA; SHAs confirmed with git ls-remote; pull request CI was green with the pinned workflow |
 | Docs merged to main and CI green on main | VERIFIED | PR #1 merged (merge commit de20cc2); Backend CI run #4 on main succeeded in 21s; run #5 (commit 7f2e2a4) on main also succeeded |
 | Direct pushes to main are blocked | VERIFIED | Earlier direct pushes (7f2e2a4, d4da996) happened before the ruleset was enforced. After the fix, pushing to main was rejected with GH013 |
