@@ -99,6 +99,10 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
+psycopg==3.3.10
+    # via voice-sales-agent-backend (pyproject.toml)
+psycopg-binary==3.3.10
+    # via psycopg
 py-serializable==2.2.0
     # via cyclonedx-python-lib
 pydantic==2.14.4
@@ -143,6 +147,8 @@ ruff==0.17.7
     # via voice-sales-agent-backend (pyproject.toml)
 sortedcontainers==2.4.0
     # via cyclonedx-python-lib
+sqlalchemy==2.1.10
+    # via voice-sales-agent-backend (pyproject.toml)
 starlette==1.10.0
     # via fastapi
 tomli==2.5.0
@@ -155,10 +161,12 @@ typing-extensions==4.16.0
     #   cyclonedx-python-lib
     #   fastapi
     #   opentelemetry-api
+    #   psycopg
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
     #   pyright
+    #   sqlalchemy
     #   starlette
     #   typing-inspection
 typing-inspection==0.4.5
@@ -166,6 +174,8 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
+tzdata==2026.6
+    # via psycopg
 urllib3==2.8.1
     # via requests
 uvicorn==0.58.0
