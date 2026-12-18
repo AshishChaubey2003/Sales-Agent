@@ -1,0 +1,25 @@
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Repo root par rakhi .env file (backend/app/config.py se do level upar).
+ROOT_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+class Settings(BaseSettings):
+    """App ki saari settings. Values environment variables ya .env se aati hain."""
+
+    app_env: str = "development"
+    log_level: str = "INFO"
+
+    postgres_db: str = "voice_sales_agent"
+    postgres_user: str = "app_user"
+    postgres_password: SecretStr
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+
+    redis_host: str = "localhost"
+    redis_port: int = 6379
+
+    model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
