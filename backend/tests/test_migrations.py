@@ -66,3 +66,15 @@ def test_downgrade_drops_runtime_role(
     command.downgrade(alembic_config, "0002:0001", sql=True)
     sql = capsys.readouterr().out
     assert "DROP ROLE app_runtime" in sql
+
+
+def test_tenant_settings_has_row_level_security(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0002:0003", sql=True)
+    sql = capsys.readouterr().out
+    assert "ENABLE ROW LEVEL SECURITY" in sql
+    assert "FORCE ROW LEVEL SECURITY" in sql
+    assert "CREATE POLICY tenant_isolation ON tenant_settings" in sql
+    assert "current_setting('app.tenant_id', true)" in sql
+    assert "GRANT SELECT, INSERT, UPDATE ON tenant_settings" in sql
