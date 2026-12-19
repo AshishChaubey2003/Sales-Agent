@@ -39,3 +39,30 @@ def test_downgrade_sql_drops_tenants_table(
     command.downgrade(alembic_config, "0001:base", sql=True)
     sql = capsys.readouterr().out
     assert "DROP TABLE tenants" in sql
+
+
+def test_runtime_role_cannot_bypass_security(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0001:0002", sql=True)
+    sql = capsys.readouterr().out
+    assert "CREATE ROLE app_runtime" in sql
+    assert "NOSUPERUSER" in sql
+    assert "NOBYPASSRLS" in sql
+    assert "GRANT SELECT ON tenants TO app_runtime" in sql
+
+
+def test_runtime_role_migration_has_no_password(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0001:0002", sql=True)
+    sql = capsys.readouterr().out
+    assert "PASSWORD" not in sql.upper()
+
+
+def test_downgrade_drops_runtime_role(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.downgrade(alembic_config, "0002:0001", sql=True)
+    sql = capsys.readouterr().out
+    assert "DROP ROLE app_runtime" in sql
