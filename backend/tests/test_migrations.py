@@ -1,0 +1,41 @@
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def alembic_config(monkeypatch: pytest.MonkeyPatch) -> Config:
+    # Offline mode (--sql) database se connect nahi karta, par URL banane ke
+    # liye Settings ko password chahiye. Isliye test ka nakli password.
+    monkeypatch.setenv("POSTGRES_PASSWORD", "test-password")
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+    return config
+
+
+def test_there_is_exactly_one_migration_head(alembic_config: Config) -> None:
+    script = ScriptDirectory.from_config(alembic_config)
+    assert len(script.get_heads()) == 1
+
+
+def test_upgrade_sql_creates_tenants_table(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "head", sql=True)
+    sql = capsys.readouterr().out
+    assert "CREATE TABLE tenants" in sql
+    assert "tenants_slug_key" in sql
+    assert "tenants_status_check" in sql
+
+
+def test_downgrade_sql_drops_tenants_table(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.downgrade(alembic_config, "0001:base", sql=True)
+    sql = capsys.readouterr().out
+    assert "DROP TABLE tenants" in sql
