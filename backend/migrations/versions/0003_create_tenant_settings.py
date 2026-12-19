@@ -14,9 +14,7 @@ depends_on = None
 
 # Row tabhi dikhegi jab uska tenant_id transaction ke tenant se match kare.
 # Context set na ho to nullif(...) NULL deta hai, aur koi row match nahi hoti.
-TENANT_MATCH = (
-    "tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid"
-)
+TENANT_MATCH = "tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid"
 
 
 def _days_column(name: str, default: int) -> sa.Column:
