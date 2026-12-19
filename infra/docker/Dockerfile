@@ -14,6 +14,8 @@ COPY backend/requirements.lock ./requirements.lock
 RUN pip install -r requirements.lock
 
 COPY backend/app ./app
+COPY backend/alembic.ini ./alembic.ini
+COPY backend/migrations ./migrations
 
 USER app
 
