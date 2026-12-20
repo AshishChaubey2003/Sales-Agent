@@ -1,7 +1,11 @@
 import pytest
 
 from app.config import Settings
-from app.database.session import build_database_url, create_db_engine
+from app.database.session import (
+    build_database_url,
+    build_runtime_database_url,
+    create_db_engine,
+)
 
 
 def make_settings() -> Settings:
@@ -29,6 +33,32 @@ def test_special_characters_in_password_are_encoded(
 
 def test_engine_is_created_without_connecting(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "test-password")
-    engine = create_db_engine(make_settings())
+    engine = create_db_engine(build_database_url(make_settings()))
     assert engine.url.host == "localhost"
     engine.dispose()
+
+
+def test_runtime_url_uses_runtime_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    url = build_runtime_database_url(make_settings())
+    assert url.username == "app_runtime"
+    assert url.password == "runtime-secret"
+
+
+def test_runtime_url_never_uses_owner_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    url = build_runtime_database_url(make_settings())
+    assert "owner-secret" not in url.render_as_string(hide_password=False)
+
+
+def test_runtime_url_fails_without_runtime_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.delenv("APP_RUNTIME_PASSWORD", raising=False)
+    with pytest.raises(ValueError):
+        build_runtime_database_url(make_settings())

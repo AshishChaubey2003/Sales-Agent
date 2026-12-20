@@ -5,7 +5,11 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
-from app.database.session import create_db_engine, create_session_factory
+from app.database.session import (
+    build_runtime_database_url,
+    create_db_engine,
+    create_session_factory,
+)
 
 
 @lru_cache
@@ -16,8 +20,8 @@ def get_settings() -> Settings:
 
 @lru_cache
 def get_engine() -> Engine:
-    """Poori app ke liye ek hi engine (connection pool) banta hai."""
-    return create_db_engine(get_settings())
+    """Poori app ke liye ek hi engine. API hamesha app_runtime role se judti hai."""
+    return create_db_engine(build_runtime_database_url(get_settings()))
 
 
 @lru_cache
