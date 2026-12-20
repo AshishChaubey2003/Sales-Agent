@@ -13,11 +13,16 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
 
+    # Owner role: sirf migrations ke liye.
     postgres_db: str = "voice_sales_agent"
     postgres_user: str = "app_user"
     postgres_password: SecretStr
     postgres_host: str = "localhost"
     postgres_port: int = 5432
+
+    # Runtime role: API ke roz ke queries. RLS isi par lagta hai.
+    app_runtime_user: str = "app_runtime"
+    app_runtime_password: SecretStr | None = None
 
     redis_host: str = "localhost"
     redis_port: int = 6379
