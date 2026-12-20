@@ -22,6 +22,26 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Sirf CI ke temporary Postgres ke liye. Asli secrets nahi hain.
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PASSWORD: ci-owner-password
+      APP_RUNTIME_PASSWORD: ci-runtime-password
+      INTEGRATION_DB: "1"
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: voice_sales_agent
+          POSTGRES_USER: app_user
+          POSTGRES_PASSWORD: ci-owner-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app_user -d voice_sales_agent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -44,6 +64,15 @@ jobs:
 
       - name: Pyright
         run: python -m pyright
+
+      - name: Run database migrations
+        run: python -m alembic upgrade head
+
+      - name: Set runtime role password
+        run: >-
+          PGPASSWORD="$POSTGRES_PASSWORD" psql -h localhost -U app_user
+          -d voice_sales_agent
+          -c "ALTER ROLE app_runtime PASSWORD '${APP_RUNTIME_PASSWORD}'"
 
       - name: Pytest
         run: python -m pytest --cov --cov-report=term-missing
