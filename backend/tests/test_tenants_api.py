@@ -1,0 +1,111 @@
+from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy.exc import IntegrityError
+
+from app.config import Settings
+from app.database.dependencies import get_session, get_settings
+from app.main import app
+
+TENANT_ID = UUID("33333333-3333-3333-3333-333333333333")
+
+
+class FakeResult:
+    def __init__(self, row: Any) -> None:
+        self.row = row
+
+    def one(self) -> Any:
+        return self.row
+
+    def one_or_none(self) -> Any:
+        return self.row
+
+
+class FakeSession:
+    """Nakli session. duplicate=True ho to INSERT par IntegrityError deta hai."""
+
+    def __init__(self, duplicate: bool = False, row: Any = None) -> None:
+        self.duplicate = duplicate
+        self.row = row or SimpleNamespace(
+            id=TENANT_ID, slug="acme", name="Acme", status="active"
+        )
+
+    def execute(self, statement: Any, params: Any = None) -> FakeResult:
+        if self.duplicate:
+            raise IntegrityError("INSERT", {}, Exception("duplicate"))
+        return FakeResult(self.row)
+
+    def commit(self) -> None:
+        return None
+
+    def rollback(self) -> None:
+        return None
+
+
+def make_settings(token: str | None) -> Settings:
+    settings = Settings(
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+        postgres_password=SecretStr("x"),
+    )
+    settings.platform_admin_token = SecretStr(token) if token else None
+    return settings
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+def use(token: str | None, session: FakeSession) -> None:
+    app.dependency_overrides[get_settings] = lambda: make_settings(token)
+    app.dependency_overrides[get_session] = lambda: session
+
+
+BODY = {"slug": "acme", "name": "Acme"}
+HEADERS = {"X-Admin-Token": "good-token"}
+
+
+def test_admin_endpoints_are_closed_when_no_token_is_configured(
+    client: TestClient,
+) -> None:
+    use(None, FakeSession())
+    assert client.post("/tenants", json=BODY, headers=HEADERS).status_code == 503
+
+
+def test_wrong_or_missing_token_is_rejected(client: TestClient) -> None:
+    use("good-token", FakeSession())
+    assert client.post("/tenants", json=BODY).status_code == 401
+    bad = {"X-Admin-Token": "bad"}
+    assert client.post("/tenants", json=BODY, headers=bad).status_code == 401
+
+
+def test_create_tenant_returns_201(client: TestClient) -> None:
+    use("good-token", FakeSession())
+    response = client.post("/tenants", json=BODY, headers=HEADERS)
+    assert response.status_code == 201
+    assert response.json()["slug"] == "acme"
+
+
+def test_duplicate_slug_returns_409(client: TestClient) -> None:
+    use("good-token", FakeSession(duplicate=True))
+    assert client.post("/tenants", json=BODY, headers=HEADERS).status_code == 409
+
+
+def test_invalid_slug_is_rejected(client: TestClient) -> None:
+    use("good-token", FakeSession())
+    bad = {"slug": "Bad Slug!", "name": "X"}
+    assert client.post("/tenants", json=bad, headers=HEADERS).status_code == 422
+
+
+def test_get_unknown_tenant_returns_404(client: TestClient) -> None:
+    session = FakeSession()
+    session.row = None
+    use("good-token", session)
+    # FakeSession(row=None) ki jagah row ko seedha None karna padta hai.
+    assert client.get("/tenants/nope", headers=HEADERS).status_code == 404

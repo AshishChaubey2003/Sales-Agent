@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     app_runtime_user: str = "app_runtime"
     app_runtime_password: SecretStr | None = None
 
+    # Keycloak aane tak platform admin ka token. Na ho to admin endpoints band.
+    platform_admin_token: SecretStr | None = None
+
     redis_host: str = "localhost"
     redis_port: int = 6379
 

@@ -78,3 +78,12 @@ def test_tenant_settings_has_row_level_security(
     assert "CREATE POLICY tenant_isolation ON tenant_settings" in sql
     assert "current_setting('app.tenant_id', true)" in sql
     assert "GRANT SELECT, INSERT, UPDATE ON tenant_settings" in sql
+
+
+def test_runtime_can_insert_tenants_but_not_delete(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0003:0004", sql=True)
+    sql = capsys.readouterr().out
+    assert "GRANT INSERT ON tenants TO app_runtime" in sql
+    assert "DELETE" not in sql
