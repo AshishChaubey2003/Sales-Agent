@@ -12,3 +12,13 @@ All notable changes to this project are recorded here.
 - Single-stage Dockerfile (python:3.11-slim, non-root user, health check)
 - `compose.yaml` with api, postgres and redis, health checks and named volumes
 - GitHub Actions workflow: lint, format check, type check, tests, dependency audit, Docker build
+
+### Added (Phase 1 and 2)
+- Settings loaded from environment, with the password hidden when printed
+- SQLAlchemy engine and session factory, and a transaction-local tenant context helper
+- `GET /health/db` that returns 503 when the database is down
+- Alembic with the database URL taken from Settings
+- Migrations 0001 to 0004: tenants table, `app_runtime` role, `tenant_settings` with Row-Level Security, runtime INSERT on tenants
+- API connects as `app_runtime`, never as the owner role
+- Row-Level Security integration tests, also run in CI with a Postgres service
+- `POST /tenants` and `GET /tenants/{slug}` protected by a temporary platform admin token

@@ -52,7 +52,7 @@ After changing dependencies in `pyproject.toml`, regenerate the lock files (see 
 
 File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull requests to `main`, manual dispatch.
 
-- Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, Pytest with coverage, pip-audit.
+- Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, migrations on a Postgres service container, Pytest with coverage (including the Row-Level Security integration tests), pip-audit.
 - Job `docker-build`: builds the image using the project Dockerfile. Nothing is pushed.
 - A failing step fails the job and the check.
 

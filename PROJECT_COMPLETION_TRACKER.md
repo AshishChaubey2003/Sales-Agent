@@ -30,3 +30,27 @@ Every VERIFIED item lists its evidence.
 | Actions pinned to commit SHAs | VERIFIED | actions/checkout pinned to v4.3.1 and actions/setup-python to v5.5.0 by commit SHA; SHAs confirmed with git ls-remote; pull request CI was green with the pinned workflow |
 | Docs merged to main and CI green on main | VERIFIED | PR #1 merged (merge commit de20cc2); Backend CI run #4 on main succeeded in 21s; run #5 (commit 7f2e2a4) on main also succeeded |
 | Direct pushes to main are blocked | VERIFIED | Earlier direct pushes (7f2e2a4, d4da996) happened before the ruleset was enforced. After the fix, pushing to main was rejected with GH013 |
+
+## Phase 1 and 2: backend foundation and tenant security
+
+| Item | Status | Evidence |
+|---|---|---|
+| Settings read from environment, password hidden | VERIFIED | 3 tests passed; PR #11 merged (e631bc2) |
+| SQLAlchemy engine and session factory | VERIFIED | 3 tests passed, special characters in the password are URL-encoded; merged (dee9a27) |
+| /health/db against real Postgres | VERIFIED | healthy and up; with Postgres stopped it returned 503 while the API stayed healthy; after restart it was healthy again and the persist_check row 42 was still there |
+| Alembic with the database URL from Settings | VERIFIED | alembic upgrade head --sql ran; PR #14 merged (e42bddb) |
+| Migration 0001: tenants table | VERIFIED | applied in Docker; duplicate slug and invalid status rejected by constraints; PR #15 (af392f3) |
+| Migration 0002: app_runtime role | VERIFIED | rolsuper f, rolbypassrls f; INSERT, persist_check read and CREATE TABLE all permission denied; PR #16 |
+| Migration 0003: tenant_settings with RLS | VERIFIED | manual test: tenant A saw only its own row, update of tenant B row changed 0 rows, insert for tenant C violated the policy; PR #17 (03827ac) |
+| API connects as app_runtime | VERIFIED | pg_stat_activity showed app_runtime for the API, /health/db healthy; PR #19 (4988715) |
+| RLS integration tests on real Postgres (local) | VERIFIED | 6 passed against the Docker Postgres; PR #20 (c48d653) |
+| Same RLS tests in CI with a Postgres service | IN PROGRESS | workflow merged; CI Pytest summary (expected 36 passed, none skipped) not yet confirmed |
+| Tenants API (POST /tenants, GET /tenants/slug) with platform admin token | VERIFIED | 6 unit tests (503 without token, 401 wrong token, 201, 409, 422, 404); on the real stack a created tenant was read back with 200; PR #21 (73706ae) |
+| 401 and 409 on the real stack | IN PROGRESS | covered by unit tests; real stack output was not captured |
+| Redis used by the API (health check) | NOT STARTED | the Redis container runs, the API does not use it yet |
+| GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
+| RLS on the tenants table | NOT STARTED | only tenant_settings has RLS |
+| Audit events (append-only) | NOT STARTED | |
+| Keycloak, OIDC, JWT, RBAC | NOT STARTED | the platform admin token is a temporary stand-in |
+| Database design review decisions (5) | BLOCKED | waiting for the owner: consent foreign key, consent legal retention, message encryption, retention defaults, lead retention days |
+| DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |

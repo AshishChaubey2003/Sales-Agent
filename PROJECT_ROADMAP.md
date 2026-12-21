@@ -1,14 +1,21 @@
 # Project Roadmap
 
+Statuses: NOT STARTED, IN PROGRESS, BLOCKED, VERIFIED, DEFERRED.
+
 | Phase | Scope | Status |
 |---|---|---|
-| Part 1 | Repository, Docker, Compose, GitHub Actions CI | VERIFIED |
-| Phase 0 | Architecture, ERD, API contracts, threat model, voice and audio design | NOT STARTED |
-| Phase 1 | Backend and security: authentication, tenant isolation, PostgreSQL, RLS, audit | NOT STARTED |
-| Phase 2 | AI and RAG: providers, ingestion, hybrid retrieval, LangGraph, guardrails, evaluations | NOT STARTED |
-| Phase 3 | Sales operations: leads, consent, representatives, meetings, handoff, analytics | NOT STARTED |
-| Phase 4 | Voice and frontend: audio intelligence, speech gating, Pipecat, WebRTC, widget, dashboard | NOT STARTED |
-| Phase 5 | Reliability and hardening: load tests, red teaming, observability, backup | NOT STARTED |
-| Phase 6 | Deployment: provider comparison, Terraform, CD | NOT STARTED |
+| Part 1 | Repository, Docker, Compose, GitHub Actions CI, branch protection | VERIFIED |
+| Phase 0 | Architecture and database design (docs merged). Open: 5 review decisions, diagram render check | IN PROGRESS |
+| Phase 0 (later docs) | Audio, RAG, API and threat model docs, written when their phase starts | DEFERRED |
+| Phase 1 | Backend foundation: settings, SQLAlchemy, Alembic, health checks, Redis, tests | IN PROGRESS (Redis not used by the API yet) |
+| Phase 2 | Tenant and identity security: RLS, tenants API, audit, Keycloak, JWT, RBAC | IN PROGRESS (RLS and tenants API done) |
+| Phase 3 | Business data and knowledge base | NOT STARTED |
+| Phase 4 | LangGraph sales brain | NOT STARTED |
+| Phase 5 | AI voice pipeline (including speech and noise gating) | NOT STARTED |
+| Phase 6 | Human handoff | NOT STARTED |
+| Phase 7 | Frontend (customer widget, admin dashboard) | NOT STARTED |
+| Phase 8 | Evaluation and observability | NOT STARTED |
+| Phase 9 | Production hardening | NOT STARTED |
+| Phase 10 | AWS deployment and DevOps practice | NOT STARTED |
 
-Work on a later phase starts only after the previous phase is verified.
+A later phase starts only after the previous phase is verified.

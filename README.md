@@ -2,7 +2,7 @@
 
 Multi-tenant AI sales assistant platform (chat and real-time voice). This repository is built from scratch in phases.
 
-**Current status:** Part 1 (repository, Docker and CI foundation). The backend only exposes `GET /health`. There is no AI, RAG, voice, authentication or business logic yet.
+**Current status:** Part 1 (repository, Docker, CI) is verified. Phase 1 (settings, database, migrations, health checks) and the first part of Phase 2 (Row-Level Security, tenants API) are done. The platform admin token is a temporary stand-in until Keycloak is added. There is no AI, RAG, voice or login yet.
 
 ## Prerequisites
 
@@ -15,7 +15,11 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
 
     .github/workflows/backend-ci.yml   CI pipeline
     backend/
-      app/main.py                      FastAPI app (GET /health)
+      app/main.py                      FastAPI app, includes the routers
+      app/config.py                    settings from environment
+      app/api/                         health and tenants endpoints
+      app/database/                    engine, sessions, tenant context
+      migrations/                      Alembic migrations (0001 to 0004)
       tests/test_health.py             health endpoint test
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
@@ -103,3 +107,20 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 - Postgres and Redis are not exposed on the host
 - Dependencies are pinned and audited with pip-audit
 - CI uses least-privilege permissions
+
+## Database, migrations and roles
+
+Two Postgres roles are used. `app_user` (owner) runs migrations only. `app_runtime` is what the API connects with, and Row-Level Security applies to it. The API refuses to start a database connection without `APP_RUNTIME_PASSWORD`, so it never falls back to the owner role.
+
+    docker compose exec api alembic upgrade head
+    docker compose exec api alembic current
+
+The `app_runtime` password is never stored in Git. Generate a random one, set it with `ALTER ROLE`, and keep it in `.env` as `APP_RUNTIME_PASSWORD` (see `.env.example`).
+
+## Tenants API (temporary admin token)
+
+`POST /tenants` and `GET /tenants/{slug}` need the header `X-Admin-Token` to match `PLATFORM_ADMIN_TOKEN` in `.env`. If the token is not configured the endpoints return 503, and a wrong token returns 401. This is a stand-in until Keycloak.
+
+## Tests
+
+From the `backend` folder, `python -m pytest -q` runs the normal tests. Six Row-Level Security tests need a real Postgres and are skipped unless `INTEGRATION_DB=1`. CI runs them against a Postgres service container.
