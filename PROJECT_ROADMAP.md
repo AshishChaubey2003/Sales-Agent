@@ -5,7 +5,7 @@ Statuses: NOT STARTED, IN PROGRESS, BLOCKED, VERIFIED, DEFERRED.
 | Phase | Scope | Status |
 |---|---|---|
 | Part 1 | Repository, Docker, Compose, GitHub Actions CI, branch protection | VERIFIED |
-| Phase 0 | Architecture and database design (docs merged). Open: 5 review decisions, diagram render check | IN PROGRESS |
+| Phase 0 | Architecture and database design (docs merged, owner decisions recorded). Open: consent legal retention, diagram render check | IN PROGRESS |
 | Phase 0 (later docs) | Audio, RAG, API and threat model docs, written when their phase starts | DEFERRED |
 | Phase 1 | Backend foundation: settings, SQLAlchemy, Alembic, health checks, Redis, tests | IN PROGRESS (Redis not used by the API yet) |
 | Phase 2 | Tenant and identity security: RLS, tenants API, audit, Keycloak, JWT, RBAC | IN PROGRESS (RLS and tenants API done) |
