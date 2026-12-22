@@ -6,6 +6,11 @@ from fastapi import Depends, Header, HTTPException
 from app.config import Settings
 from app.database.dependencies import get_settings
 
+# Isse chhota token "configured nahi" maana jata hai. Khaali string ("") bhi.
+# Compose "${PLATFORM_ADMIN_TOKEN:-}" missing value ko "" bana deta hai, aur
+# compare_digest("", "") True deta hai, isliye length check zaroori hai.
+MIN_TOKEN_LENGTH = 32
+
 
 def require_platform_admin(
     settings: Annotated[Settings, Depends(get_settings)],
@@ -13,7 +18,7 @@ def require_platform_admin(
 ) -> None:
     """Platform admin ka token check karta hai. Keycloak aane tak ka raasta."""
     expected = settings.platform_admin_token
-    if expected is None:
+    if expected is None or len(expected.get_secret_value()) < MIN_TOKEN_LENGTH:
         # Token set hi nahi hai, to endpoint band rakho (fail closed).
         raise HTTPException(status_code=503, detail="Admin access is not configured")
     if x_admin_token is None or not secrets.compare_digest(
