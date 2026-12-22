@@ -52,5 +52,6 @@ Every VERIFIED item lists its evidence.
 | RLS on the tenants table | NOT STARTED | only tenant_settings has RLS |
 | Audit events (append-only) | NOT STARTED | |
 | Keycloak, OIDC, JWT, RBAC | NOT STARTED | the platform admin token is a temporary stand-in |
-| Database design review decisions (5) | BLOCKED | waiting for the owner: consent foreign key, consent legal retention, message encryption, retention defaults, lead retention days |
+| Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
+| Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |
 | DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |

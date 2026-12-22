@@ -16,6 +16,9 @@ Status: DRAFT for review (Phase 0, Part 2). Nothing in this document is implemen
 | Tenant isolation | tenant_id on every tenant-owned row, composite tenant-aware foreign keys, RLS enabled and forced |
 | PII | TLS in transit, encryption at rest, AES-256-GCM field encryption for sensitive PII, keys outside the database (managed KMS in production), blind indexes for searchable fields |
 | Embeddings | BGE-M3 candidate, 1024 dimensions, model and version stored with every embedding, validated before production |
+| AI providers | Called only through provider interfaces (adapters), so business logic never imports a vendor SDK. LLM: Groq as the initial default. STT and TTS: configurable, chosen after latency and cost benchmarks in the Voice AI phase |
+| Consent and leads | A lead cannot exist without explicit consent. Every lead references the granted consent record it was created from (see section 7) |
+| Message encryption | Sensitive message content is field-encrypted (AES-256-GCM, envelope keys outside PostgreSQL, AWS KMS compatible; see section 15) |
 
 ## 2. Conventions
 
@@ -56,6 +59,7 @@ erDiagram
         int retention_ai_traces_days "default 30"
         int retention_voice_events_days "default 30"
         int retention_audit_days "default 365"
+        int retention_leads_days "default 365, added with the leads migration"
         bool voice_recording_enabled "default false"
         int voice_recording_retention_days "null while disabled"
         text default_language
@@ -373,7 +377,8 @@ erDiagram
     tenants ||--o{ leads : owns
     conversations |o--o{ leads : originates
     leads ||--o{ lead_events : tracks
-    leads ||--o{ consent_records : grants
+    consent_records ||--o| leads : authorizes_creation
+    leads ||--o{ consent_records : later_grants_and_revocations
     conversations ||..o{ consent_records : soft_ref
     messages ||..o{ consent_records : soft_ref
     leads ||--o{ meeting_requests : requests
@@ -389,7 +394,8 @@ erDiagram
         uuid id PK
         uuid tenant_id FK
         uuid origin_conversation_id FK "nullable"
-        text status "pending_consent, new, contacted, converted, lost, anonymized"
+        uuid consent_record_id FK "NOT NULL, granted lead_capture consent"
+        text status "new, contacted, converted, lost, anonymized"
         text qualification_status "unqualified, qualified, disqualified"
         jsonb qualification_data "non-PII answers"
         bytea name_ciphertext
@@ -412,7 +418,8 @@ erDiagram
     consent_records {
         uuid id PK
         uuid tenant_id FK
-        uuid lead_id FK
+        uuid lead_id FK "nullable: NULL on the grant a lead is created from"
+        uuid revokes_consent_record_id FK "nullable, set only when action = revoked"
         uuid conversation_id "soft reference, no FK"
         uuid message_id "soft reference, no FK"
         text purpose "lead_capture, meeting_booking, marketing"
@@ -473,9 +480,11 @@ erDiagram
     }
 ```
 
-- A lead row is created first in pending_consent state with no PII. Consent records attach to it. PII is stored only after consent is granted, so a consent row never needs to be updated.
+- Owner decision: a lead is never created without explicit consent. The backend first writes a consent_records row (purpose = lead_capture, action = granted, consent text version and hash, channel, conversation) from the customer's own confirmed answer, never from model output. Only then is the lead inserted, in the same transaction, with consent_record_id pointing to that row. There is no pending_consent lead state.
+- The database enforces it: leads.consent_record_id is NOT NULL, and the composite foreign key (tenant_id, consent_record_id, consent_purpose, consent_action) references a unique key on consent_records (tenant_id, id, purpose, action), where consent_purpose and consent_action are generated columns fixed to 'lead_capture' and 'granted'. A lead therefore cannot point to another tenant's consent, a revocation, or a consent for another purpose.
+- Consent rows stay append-only, so the grant that created a lead has lead_id = NULL. Later grants for the same lead (meeting_booking, marketing) carry lead_id.
 - A meeting request must reference a granted consent record. The backend verifies this from the persisted record, never from model output.
-- Revoking consent adds a new row (action = revoked). Current consent is the latest row per lead and purpose.
+- Revoking consent adds a new row (action = revoked, revokes_consent_record_id = the grant). Current consent is the grant without a matching revocation. Revoking lead_capture consent triggers lead anonymization.
 
 ## 8. ERD 6: AI traces, governance and reliability
 
@@ -725,10 +734,11 @@ The row lock on the conversation serializes concurrent writers. UNIQUE (tenant_i
 | Conversations, messages, summaries, citations, feedback | 180 days, per tenant | purge by conversations.expires_at |
 | Widget sessions | 30 days | purge after expiry or revocation |
 | AI traces (agent_runs, tool_invocations, retrieval_results) | 30 days | expires_at |
-| Voice session events | 30 days (proposed) | expires_at |
+| Voice session events | 30 days | expires_at |
 | Audit events | 365 days | monthly partition drop |
-| Consent records | immutable, no auto-purge | legal retention to be confirmed |
-| Outbox (published), idempotency keys, webhook events | 7 days, 24 hours, 30 days (proposed) | expires_at |
+| Leads | 365 days, per tenant | anonymize PII after expiry, keep non-PII stats |
+| Consent records | immutable, no auto-purge | legal retention still to be confirmed (open item) |
+| Outbox (published), idempotency keys, webhook events | 7 days, 24 hours, 30 days | expires_at |
 | Superseded document versions | kept while cited | purge when no citation remains |
 
 Validation: voice event retention must not exceed message retention.
@@ -740,7 +750,8 @@ Validation: voice event retention must not exceed message retention.
 - Stored value: nonce, ciphertext and tag. A key_id column supports rotation.
 - Envelope encryption: data keys are wrapped by a managed KMS in production. Keys never live in the database or Git. Local development uses a separate dev-only key supplied outside the repository.
 - Blind index: HMAC-SHA-256 of the normalized value (lowercase email, E.164 phone) with a separate key per tenant. It supports equality search only. Per-tenant keys mean the same email in two tenants gives different indexes.
-- Message content is protected by encryption at rest and RLS, not field encryption (see open items).
+- Owner decision: sensitive message content is field-encrypted with the same AES-256-GCM envelope scheme (authenticated data binds tenant_id, conversation_id and message id). Keys live outside PostgreSQL and never in Git. The key provider is an interface: a local dev key file outside the repository now, AWS KMS when deployed.
+- Trade-off: encrypted message content cannot be searched or indexed in PostgreSQL. Search and analytics over conversations must use non-sensitive derived fields (for example intent labels or summaries without PII).
 
 ## 16. Embeddings
 
@@ -783,8 +794,9 @@ Benchmark note: vector and full-text indexes combined with tenant and active-ver
 
 ## 19. Open items
 
-- Default retention for leads.
 - Legal retention period and erasure handling for consent records (needs legal review, not decided here).
-- Whether message content needs field-level encryption.
+- Which message fields count as "sensitive" for field encryption (proposal: the full text of customer messages and transcripts).
 - Embedding resource usage (CPU, RAM) for BGE-M3 is unmeasured.
-- Provider choices (LLM, STT, TTS, embeddings) are still open.
+- STT, TTS and embedding provider choices (after benchmarks).
+
+Resolved by the owner on 2026-12-22: lead retention (365 days), consent foreign key direction, message encryption, retention defaults, Groq as the initial LLM.
