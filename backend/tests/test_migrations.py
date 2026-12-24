@@ -87,3 +87,26 @@ def test_runtime_can_insert_tenants_but_not_delete(
     sql = capsys.readouterr().out
     assert "GRANT INSERT ON tenants TO app_runtime" in sql
     assert "DELETE" not in sql
+
+
+def test_audit_events_is_append_only_and_tenant_isolated(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0004:0005", sql=True)
+    sql = capsys.readouterr().out
+    assert "CREATE TABLE audit_events" in sql
+    assert "GENERATED ALWAYS AS IDENTITY" in sql
+    assert "FORCE ROW LEVEL SECURITY" in sql
+    assert "CREATE POLICY tenant_isolation ON audit_events" in sql
+    assert "BEFORE UPDATE OR DELETE ON audit_events" in sql
+    assert "BEFORE TRUNCATE ON audit_events" in sql
+
+
+def test_runtime_gets_insert_only_on_audit_events(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0004:0005", sql=True)
+    sql = capsys.readouterr().out
+    assert "GRANT INSERT ON audit_events TO app_runtime" in sql
+    for forbidden in ("GRANT SELECT", "GRANT UPDATE", "GRANT DELETE", "GRANT ALL"):
+        assert forbidden not in sql

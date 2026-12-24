@@ -8,7 +8,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.admin_auth import require_platform_admin
+from app.database.audit import record_audit_event
 from app.database.dependencies import get_session
+from app.database.tenant_context import set_tenant
 
 router = APIRouter(
     prefix="/tenants",
@@ -43,10 +45,22 @@ def create_tenant(body: TenantCreate, session: SessionDep) -> TenantOut:
         row = session.execute(
             text(INSERT_TENANT), {"slug": body.slug, "name": body.name}
         ).one()
-        session.commit()
     except IntegrityError:
         session.rollback()
         raise HTTPException(status_code=409, detail="Slug already exists") from None
+    # Audit ka row naye tenant ke context me jata hai (RLS ka WITH CHECK).
+    set_tenant(session, row.id)
+    record_audit_event(
+        session,
+        tenant_id=row.id,
+        actor_type="platform_admin",
+        action="tenant.create",
+        resource_type="tenant",
+        resource_id=str(row.id),
+        detail={"slug": row.slug},
+    )
+    # Tenant aur audit ek hi transaction me. Audit fail to tenant bhi nahi banta.
+    session.commit()
     return TenantOut(id=row.id, slug=row.slug, name=row.name, status=row.status)
 
 
