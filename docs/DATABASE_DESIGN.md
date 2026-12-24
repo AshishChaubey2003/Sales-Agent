@@ -800,3 +800,15 @@ Benchmark note: vector and full-text indexes combined with tenant and active-ver
 - STT, TTS and embedding provider choices (after benchmarks).
 
 Resolved by the owner on 2026-12-22: lead retention (365 days), consent foreign key direction, message encryption, retention defaults, Groq as the initial LLM.
+
+## 20. Audit events as built (migration 0005)
+
+The first version of `audit_events` is a simple table without partitions.
+
+- Why: the expected audit volume is small, and a plain table is easier to understand and test. The 365-day retention requirement is unchanged.
+- Later: monthly partitioning can be added if data volume or retention operations justify it. Old months would then be removed by dropping a partition instead of deleting rows.
+- `tenant_id` is a soft reference with no foreign key, so audit history outlives the tenant. Row-Level Security still applies to the column.
+- `app_runtime` can only INSERT. It cannot SELECT, UPDATE, DELETE or TRUNCATE. A trigger also blocks UPDATE, DELETE and TRUNCATE for the owner role.
+- `actor_type` also allows `platform_admin`, used while the temporary admin token exists.
+- Only successful `POST /tenants` calls are audited so far. Denied and failed calls need a platform-level audit path and are not built yet.
+- The 365-day purge is not built. It must be a separate, audited maintenance procedure, because the trigger blocks every row delete.

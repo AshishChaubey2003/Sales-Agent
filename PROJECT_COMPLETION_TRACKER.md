@@ -55,3 +55,14 @@ Every VERIFIED item lists its evidence.
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
 | Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |
 | DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |
+
+## Phase 2: audit events
+
+| Item | Status | Evidence |
+|---|---|---|
+| Migration 0005: append-only audit_events | IN PROGRESS | applied in Docker; merge pending |
+| app_runtime has INSERT only on audit_events | IN PROGRESS | 9 audit integration tests passed on real Postgres: runtime cannot SELECT, UPDATE, DELETE or TRUNCATE; cannot insert for another tenant; owner is blocked by the trigger |
+| POST /tenants writes an audit event in the same transaction | IN PROGRESS | 3 unit tests passed; on the real stack one audit row existed after creating a tenant and survived deleting the tenant |
+| Audit events for denied or failed calls | NOT STARTED | needs a platform-level audit path |
+| 365-day audit purge | NOT STARTED | must be an audited maintenance procedure |
+| Monthly partitioning of audit_events | DEFERRED | noted in DATABASE_DESIGN.md section 20 |
