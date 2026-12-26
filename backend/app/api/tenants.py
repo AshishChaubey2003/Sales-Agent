@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.admin_auth import require_platform_admin
 from app.database.audit import record_audit_event
 from app.database.dependencies import get_session
-from app.database.tenant_context import set_tenant
+from app.database.tenant_context import set_platform_admin, set_tenant
 
 router = APIRouter(
     prefix="/tenants",
@@ -41,6 +41,7 @@ class TenantOut(BaseModel):
 
 @router.post("", status_code=201)
 def create_tenant(body: TenantCreate, session: SessionDep) -> TenantOut:
+    set_platform_admin(session)
     try:
         row = session.execute(
             text(INSERT_TENANT), {"slug": body.slug, "name": body.name}
@@ -66,6 +67,7 @@ def create_tenant(body: TenantCreate, session: SessionDep) -> TenantOut:
 
 @router.get("/{slug}")
 def get_tenant(slug: str, session: SessionDep) -> TenantOut:
+    set_platform_admin(session)
     row = session.execute(text(SELECT_TENANT), {"slug": slug}).one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Tenant not found")

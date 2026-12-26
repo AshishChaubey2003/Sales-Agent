@@ -36,7 +36,7 @@ class FakeSession:
         )
 
     def execute(self, statement: Any, params: Any = None) -> FakeResult:
-        if self.duplicate:
+        if self.duplicate and "INSERT INTO tenants" in str(statement):
             raise IntegrityError("INSERT", {}, Exception("duplicate"))
         return FakeResult(self.row)
 

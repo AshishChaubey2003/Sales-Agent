@@ -35,7 +35,7 @@ class RecordingSession:
             raise OperationalError("INSERT", {}, Exception("audit failed"))
         self.statements.append(sql)
         self.params.append(params or {})
-        return SimpleNamespace(one=lambda: TENANT_ROW)
+        return SimpleNamespace(one=lambda: TENANT_ROW, one_or_none=lambda: TENANT_ROW)
 
     def commit(self) -> None:
         self.committed = True
@@ -75,10 +75,11 @@ def test_create_tenant_writes_one_audit_event(client: TestClient) -> None:
     use(session)
     response = client.post("/tenants", json=BODY, headers=HEADERS)
     assert response.status_code == 201
+    admin_flag = session.index_of("app.platform_admin")
     insert_tenant = session.index_of("INSERT INTO tenants")
-    set_context = session.index_of("set_config")
+    set_context = session.index_of("app.tenant_id")
     audit = session.index_of("INSERT INTO audit_events")
-    assert insert_tenant < set_context < audit
+    assert admin_flag < insert_tenant < set_context < audit
     params = session.params[audit]
     assert params["action"] == "tenant.create"
     assert params["actor_type"] == "platform_admin"
@@ -103,3 +104,15 @@ def test_tenant_is_not_committed_when_audit_fails(client: TestClient) -> None:
     response = client.post("/tenants", json=BODY, headers=HEADERS)
     assert response.status_code == 500
     assert not session.committed
+
+
+def test_get_tenant_sets_platform_admin_flag_before_the_query(
+    client: TestClient,
+) -> None:
+    session = RecordingSession()
+    use(session)
+    response = client.get("/tenants/acme", headers=HEADERS)
+    assert response.status_code == 200
+    flag = session.index_of("app.platform_admin")
+    select = session.index_of("FROM tenants WHERE slug")
+    assert flag < select
