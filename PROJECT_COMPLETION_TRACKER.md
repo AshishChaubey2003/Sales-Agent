@@ -44,12 +44,12 @@ Every VERIFIED item lists its evidence.
 | Migration 0003: tenant_settings with RLS | VERIFIED | manual test: tenant A saw only its own row, update of tenant B row changed 0 rows, insert for tenant C violated the policy; PR #17 (03827ac) |
 | API connects as app_runtime | VERIFIED | pg_stat_activity showed app_runtime for the API, /health/db healthy; PR #19 (4988715) |
 | RLS integration tests on real Postgres (local) | VERIFIED | 6 passed against the Docker Postgres; PR #20 (c48d653) |
-| Same RLS tests in CI with a Postgres service | IN PROGRESS | workflow merged; CI Pytest summary (expected 36 passed, none skipped) not yet confirmed |
+| Same RLS tests in CI with a Postgres service | VERIFIED | Backend CI Pytest after PR #26: 60 passed, none skipped (39 normal plus 21 integration tests on the Postgres service), coverage 97 percent |
 | Tenants API (POST /tenants, GET /tenants/slug) with platform admin token | VERIFIED | 6 unit tests (503 without token, 401 wrong token, 201, 409, 422, 404); on the real stack a created tenant was read back with 200; PR #21 (73706ae) |
-| 401 and 409 on the real stack | IN PROGRESS | covered by unit tests; real stack output was not captured |
+| 401 and 409 on the real stack | VERIFIED | API server log on the real stack after migration 0006 showed 401, 201, 409, 200 and 404 for the five calls |
 | Redis used by the API (health check) | NOT STARTED | the Redis container runs, the API does not use it yet |
 | GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
-| RLS on the tenants table | NOT STARTED | only tenant_settings has RLS |
+| RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
 | Keycloak, OIDC, JWT, RBAC | NOT STARTED | the platform admin token is a temporary stand-in |
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
@@ -60,9 +60,15 @@ Every VERIFIED item lists its evidence.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Migration 0005: append-only audit_events | IN PROGRESS | applied in Docker; merge pending |
-| app_runtime has INSERT only on audit_events | IN PROGRESS | 9 audit integration tests passed on real Postgres: runtime cannot SELECT, UPDATE, DELETE or TRUNCATE; cannot insert for another tenant; owner is blocked by the trigger |
-| POST /tenants writes an audit event in the same transaction | IN PROGRESS | 3 unit tests passed; on the real stack one audit row existed after creating a tenant and survived deleting the tenant |
+| Migration 0005: append-only audit_events | VERIFIED | applied in Docker; 9 audit integration tests on real Postgres and in CI; PR #25 (42ce2cd) |
+| app_runtime has INSERT only on audit_events | VERIFIED | runtime cannot SELECT, UPDATE, DELETE or TRUNCATE, cannot insert for another tenant; owner is blocked by the trigger; 9 integration tests passed on real Postgres and in CI |
+| POST /tenants writes an audit event in the same transaction | VERIFIED | 3 unit tests; on the real stack the audit row showed platform_admin, tenant.create, success, detail only the slug, and it survived deleting the tenant; PR #25 |
 | Audit events for denied or failed calls | NOT STARTED | needs a platform-level audit path |
 | 365-day audit purge | NOT STARTED | must be an audited maintenance procedure |
 | Monthly partitioning of audit_events | DEFERRED | noted in DATABASE_DESIGN.md section 20 |
+
+## Phase 2: known gaps
+
+| Item | Status | Evidence |
+|---|---|---|
+| app.platform_admin flag on tenants can be set by the runtime role itself | NOT STARTED | guards against forgotten filters, not against SQL injection or a compromised API process; replace with a Keycloak-based platform role or a separate database role |
