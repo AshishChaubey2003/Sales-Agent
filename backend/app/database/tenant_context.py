@@ -15,3 +15,8 @@ def set_tenant(session: Session, tenant_id: UUID) -> None:
         text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
         {"tenant_id": str(tenant_id)},
     )
+
+
+def set_platform_admin(session: Session) -> None:
+    """Is transaction me platform admin mode on karta hai (sirf admin endpoints)."""
+    session.execute(text("SELECT set_config('app.platform_admin', 'on', true)"))

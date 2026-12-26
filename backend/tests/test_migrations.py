@@ -110,3 +110,16 @@ def test_runtime_gets_insert_only_on_audit_events(
     assert "GRANT INSERT ON audit_events TO app_runtime" in sql
     for forbidden in ("GRANT SELECT", "GRANT UPDATE", "GRANT DELETE", "GRANT ALL"):
         assert forbidden not in sql
+
+
+def test_tenants_table_gets_row_level_security(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0005:0006", sql=True)
+    sql = capsys.readouterr().out
+    assert "ALTER TABLE tenants ENABLE ROW LEVEL SECURITY" in sql
+    assert "ALTER TABLE tenants FORCE ROW LEVEL SECURITY" in sql
+    assert "CREATE POLICY tenant_isolation ON tenants FOR SELECT" in sql
+    assert "CREATE POLICY platform_admin_access ON tenants FOR ALL" in sql
+    assert "app.platform_admin" in sql
+    assert "GRANT" not in sql
