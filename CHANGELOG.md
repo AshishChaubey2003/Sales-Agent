@@ -24,3 +24,4 @@ All notable changes to this project are recorded here.
 - `POST /tenants` and `GET /tenants/{slug}` protected by a temporary platform admin token
 - Migration 0005: append-only `audit_events` table (insert-only runtime role, triggers block update, delete and truncate)
 - `POST /tenants` now writes an audit event in the same transaction as the tenant
+- Migration 0006: Row-Level Security on `tenants` (own tenant for tenant contexts, platform admin flag for admin endpoints)

@@ -812,3 +812,11 @@ The first version of `audit_events` is a simple table without partitions.
 - `actor_type` also allows `platform_admin`, used while the temporary admin token exists.
 - Only successful `POST /tenants` calls are audited so far. Denied and failed calls need a platform-level audit path and are not built yet.
 - The 365-day purge is not built. It must be a separate, audited maintenance procedure, because the trigger blocks every row delete.
+
+## 21. Row-Level Security on tenants as built (migration 0006)
+
+- `tenants` has RLS enabled and forced.
+- Policy `tenant_isolation` (SELECT only): a tenant context sees only its own tenant row. A tenant context cannot insert tenants.
+- Policy `platform_admin_access` (all commands): rows are visible and writable only when `app.platform_admin` is `on` for the transaction. `POST /tenants` and `GET /tenants/{slug}` set it with `set_platform_admin`.
+- With neither setting, the runtime role sees no tenant rows. Any other flag value (for example `yes`) grants nothing.
+- Limit: the runtime role can set `app.platform_admin` itself. This protects against forgotten filters in application code. It does not protect against SQL injection or a compromised API process. Plan: replace it with a Keycloak-based platform role or a separate database role.
