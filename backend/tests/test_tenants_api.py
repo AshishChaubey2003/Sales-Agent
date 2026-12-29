@@ -15,6 +15,10 @@ from app.main import app
 TENANT_ID = UUID("33333333-3333-3333-3333-333333333333")
 
 
+class DuplicateSlug(Exception):
+    diag = SimpleNamespace(constraint_name="tenants_slug_key")
+
+
 class FakeResult:
     def __init__(self, row: Any) -> None:
         self.row = row
@@ -37,7 +41,7 @@ class FakeSession:
 
     def execute(self, statement: Any, params: Any = None) -> FakeResult:
         if self.duplicate and "INSERT INTO tenants" in str(statement):
-            raise IntegrityError("INSERT", {}, Exception("duplicate"))
+            raise IntegrityError("INSERT", {}, DuplicateSlug("duplicate"))
         return FakeResult(self.row)
 
     def commit(self) -> None:

@@ -1,6 +1,6 @@
 # Architecture, trust boundaries and data flows
 
-This document describes the target system. Each part is marked **built** or **not built** as of migration 0012. Table details are in `DATABASE_DESIGN.md`.
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0013. Table details are in `DATABASE_DESIGN.md`.
 
 ## Style
 
@@ -33,7 +33,7 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 | Boundary | Not trusted | Check | Owner module | State |
 |---|---|---|---|---|
 | Customer browser to API | Tenant ID, message text, origin | Signed widget session, verified domain, rate limit | `app/auth`, `app/cache` | Not built |
-| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Built. `POST /tenants` and `GET /tenants/{slug}` still use a temporary admin token (`app/api/admin_auth.py`) |
+| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Built. The platform endpoints under `/tenants` still use a temporary admin token (`app/api/admin_auth.py`) |
 | API to PostgreSQL | Mistakes in application code | `app_runtime` role and forced RLS | `app/database`, migrations | Built |
 | API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Built for tenants: only `app_platform` can list or create them. The API process holds both passwords, so a fully compromised process still has access |
 | Migration step to database | Long-lived owner credentials in the API, superuser rights in routine migrations | One-off `migrate` service as `app_owner`, which is not a superuser | `app/database/migrate.py`, `compose.yaml` | Built |

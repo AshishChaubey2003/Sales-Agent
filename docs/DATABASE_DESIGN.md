@@ -1,6 +1,6 @@
 # Database Design
 
-Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0012): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0013): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
@@ -909,3 +909,13 @@ A trigger runs with the rights of whoever changes the row. If `app_owner` stored
 `app/database/fingerprint.py` lists, from the catalogs only and with `search_path = pg_catalog`, everything not owned by a superuser: relations, columns, defaults, constraints, indexes with expressions, triggers, rules and views, policies, functions, operators, casts, transforms, types, inheritance, grants, default privileges, schemas, languages, extensions and event triggers. A second list takes every owned object of any kind from `pg_shdepend`, so an object type nobody thought of still shows up. The result must equal `fingerprint_0012.txt` before Alembic does anything as superuser.
 
 Not included: planner statistics settings on columns, which hold numbers and no code, and rows in tables. A PostgreSQL version that prints definitions differently makes the check fail, which blocks the rollback rather than allowing it.
+
+## 28. Tenant settings and tenant management as built (migration 0013)
+
+- Every tenant has exactly one settings row. `POST /tenants` writes tenant, settings and audit event in one transaction. 0013 added default rows for older tenants and changed no existing row. The database itself does not force a new tenant to have settings; SQL run by hand can still skip it.
+- All five retention columns must be greater than zero.
+- `app_platform` can also INSERT `tenant_id` on `tenant_settings`, so every other value is the default, and UPDATE `status` on `tenants`. Policy `platform_change_status` allows only `active` and `suspended` and hides deleted tenants from updates.
+- `app_runtime` lost INSERT on `tenant_settings` and can UPDATE only the columns the API changes.
+- Closed settings: a tenant administrator who could shorten `retention_audit_days` could have the record of their own actions removed early, once the purge exists. `voice_recording_enabled` waits for approval (section 14).
+- Marking a tenant as deleted has no endpoint. Offboarding needs its own design.
+- Going back to 0012 keeps the added rows.

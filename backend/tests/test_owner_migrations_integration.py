@@ -87,6 +87,10 @@ def trial(tmp_path: Path) -> Trial:
         folder = tmp_path / "migrations"
         if not folder.exists():
             shutil.copytree(BACKEND / "migrations", folder)
+            # Test ki apni 0013 hai, isliye asli 0013 aur aage wali yahan nahi.
+            for path in (folder / "versions").glob("00*.py"):
+                if path.name[:4] > "0012":
+                    path.unlink()
         # Barabar lambai ki do files ek hi second me banein to Python purana
         # .pyc chala deta hai.
         shutil.rmtree(folder / "versions" / "__pycache__", ignore_errors=True)
@@ -129,11 +133,22 @@ def test_empty_database_bootstrap_then_migrate(superuser: Engine) -> None:
     with pytest.raises(MigrateError, match="do not belong to app_owner yet"):
         migrate(owner_settings())
     provision(bootstrap_settings())
-    assert migrate(owner_settings()) == []
-    provision(bootstrap_settings())  # dobara chalana safe hai
     with superuser.connect() as conn:
         assert differences(conn) == []
+    assert migrate(owner_settings()) == []
+    provision(bootstrap_settings())  # dobara chalana safe hai
+    assert (version(superuser) or "") > "0012"
+    with superuser.connect() as conn:
         assert objects_with_another_owner(conn) == []
+
+
+def test_every_later_migration_can_go_back_to_exactly_0012(superuser: Engine) -> None:
+    """Warna 0012 ka rollback fingerprint par ruk jata."""
+    provision(bootstrap_settings())
+    migrate(owner_settings())
+    command.downgrade(Config(str(BACKEND / "alembic.ini")), "0012")
+    with superuser.connect() as conn:
+        assert differences(conn) == []
 
 
 def test_new_roles_have_exact_flags_and_no_way_up(superuser: Engine) -> None:

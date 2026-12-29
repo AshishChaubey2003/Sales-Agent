@@ -28,6 +28,8 @@ expect "restored backup is identical, rows and rights" "$(diff <(dump "$DB") <(d
 q postgres "drop database restore_check" >/dev/null
 
 before="$(dump "$DB" | grep '^INSERT' | sort | grep -v alembic_version)"
+# Baad ki migrations pehle wapas, app_owner ke saath.
+docker compose --profile migrate run --rm migrate alembic downgrade 0012
 boot python -m app.database.provision --rollback-owner
 expect "after the rollback all tables belong to app_user" "$(owners)" "app_user"
 expect "rollback keeps every row" "$(dump "$DB" | grep '^INSERT' | sort | grep -v alembic_version)" "$before"

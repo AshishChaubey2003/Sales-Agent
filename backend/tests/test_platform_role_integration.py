@@ -42,9 +42,7 @@ TABLE_RIGHTS = {
     ("app_runtime", "permissions", "SELECT"),
     ("app_runtime", "role_permissions", "SELECT"),
     ("app_runtime", "roles", "SELECT"),
-    ("app_runtime", "tenant_settings", "INSERT"),
     ("app_runtime", "tenant_settings", "SELECT"),
-    ("app_runtime", "tenant_settings", "UPDATE"),
     ("app_runtime", "tenants", "SELECT"),
 }
 AUDIT_COLUMNS = (
@@ -65,6 +63,19 @@ COLUMN_RIGHTS = {
         for c in ("id", "slug", "name", "status")
     ),
     *(("app_platform", "tenants", c, "INSERT") for c in ("slug", "name")),
+    ("app_platform", "tenants", "status", "UPDATE"),
+    ("app_platform", "tenant_settings", "tenant_id", "INSERT"),
+    *(
+        ("app_runtime", "tenant_settings", c, "UPDATE")
+        for c in (
+            "default_language",
+            "retention_messages_days",
+            "retention_widget_sessions_days",
+            "retention_ai_traces_days",
+            "retention_voice_events_days",
+            "updated_at",
+        )
+    ),
     *(("app_platform", "audit_events", c, "INSERT") for c in AUDIT_COLUMNS),
     *(
         ("app_runtime", "security_events", c, "INSERT")

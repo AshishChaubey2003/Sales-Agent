@@ -78,8 +78,9 @@ def test_create_tenant_writes_one_audit_event(client: TestClient) -> None:
     assert response.status_code == 201
     insert_tenant = session.index_of("INSERT INTO tenants")
     set_context = session.index_of("app.tenant_id")
+    settings = session.index_of("INSERT INTO tenant_settings")
     audit = session.index_of("INSERT INTO audit_events")
-    assert insert_tenant < set_context < audit
+    assert insert_tenant < set_context < settings < audit
     params = session.params[audit]
     assert params["action"] == "tenant.create"
     assert params["actor_type"] == "platform_admin"

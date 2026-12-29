@@ -26,7 +26,7 @@ def test_there_is_exactly_one_migration_head(alembic_config: Config) -> None:
 def test_upgrade_sql_creates_tenants_table(
     alembic_config: Config, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    command.upgrade(alembic_config, "head", sql=True)
+    command.upgrade(alembic_config, "0012", sql=True)
     sql = capsys.readouterr().out
     assert "CREATE TABLE tenants" in sql
     assert "tenants_slug_key" in sql

@@ -100,7 +100,9 @@ def test_tenant_cannot_insert_for_another_tenant(
 ) -> None:
     with Session(runtime_engine) as session:
         set_tenant(session, tenants["it-a"])
-        with pytest.raises(DBAPIError, match="row-level security"):
+        # 0013 se app_runtime settings bana hi nahi sakta. app_platform ke liye
+        # yahi jaanch test_tenant_management_integration.py me hai.
+        with pytest.raises(DBAPIError, match="permission denied"):
             session.execute(text(INSERT_SETTINGS), {"id": tenants["it-c"]})
 
 
