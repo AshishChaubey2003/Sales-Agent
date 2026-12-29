@@ -198,6 +198,23 @@ Merged as PR #52 (merge commit e9be824, head commit 646de7d, 37 files) on 2026-1
 | Audit data safe from `app_owner` | DEFERRED | accepted limit: it can disable triggers through schema changes |
 | Removing `X-Admin-Token` | NOT STARTED | separate item; needs a Keycloak platform-admin login |
 
+## P2-10: tenant APIs
+
+Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on 06bb3d8 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52485604089) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52485976837).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Tenant, settings and audit event are created together or not at all | VERIFIED | tests/test_tenant_management_integration.py |
+| Migration 0013: missing settings rows, positive retention days, narrower rights | VERIFIED | integration tests on older data; exact rights list in tests/test_platform_role_integration.py; scripts/check_migrations.sh |
+| Going back from 0013 gives exactly 0012 | VERIFIED | fingerprint comparison in tests and scripts/check_migrations.sh |
+| `GET /tenants` with paging and status filter | VERIFIED | integration tests; Compose smoke test |
+| `PATCH /tenants/{slug}`: suspend and activate, audited | VERIFIED | integration tests show access stops on the next request; Compose smoke test |
+| `PATCH /tenants/{tenant_id}/settings`, audited with old and new value | VERIFIED | integration tests with owner, admin and agent |
+| `retention_audit_days` and `voice_recording_enabled` closed in API and database | VERIFIED | integration tests |
+| Tests and quality gates | VERIFIED (local) | pytest 403 passed, coverage 97.11 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
+| Migration 0013 on the owner's Windows machine | NOT STARTED | needs separate approval |
+| Marking a tenant as deleted | NOT STARTED | needs an offboarding design |
+
 ## P0-1 and P0-2: documentation
 
 Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37 (merge commit be916d2, commit a263b8a). CI run links and job results for these two pull requests were not captured, so none are recorded.
@@ -225,7 +242,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | Tenants API (POST /tenants, GET /tenants/slug) with platform admin token | VERIFIED | 6 unit tests (503 without token, 401 wrong token, 201, 409, 422, 404); on the real stack a created tenant was read back with 200; PR #21 (73706ae) |
 | 401 and 409 on the real stack | VERIFIED | API server log on the real stack after migration 0006 showed 401, 201, 409, 200 and 404 for the five calls |
 | Redis used by the API (health check) | NOT STARTED | the Redis container runs, the API does not use it yet |
-| GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
+| GET /tenants (list) | VERIFIED | P2-10 (PR #55) |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
 | Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation done (P2-5); membership and permission checks done (P2-6); system roles seeded (0009); no member management yet; the platform admin token is a temporary stand-in |
