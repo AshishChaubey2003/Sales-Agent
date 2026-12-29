@@ -244,13 +244,39 @@ Check it against the running stack (needs `KEYCLOAK_ADMIN_PASSWORD` in the shell
 | `business_hours.manage` | yes | yes | no |
 | `business_profile.manage` | yes | yes | no |
 
-The four `business` and `catalog` permissions (migration 0015) guard the business data tables; no endpoint uses them yet (P3-1 PR B to D).
+The four `business` and `catalog` permissions guard the business data endpoints below.
 
 To protect a new endpoint, put `tenant_id` in the path and add `Depends(require_permission("..."))` from `app/auth/authorization.py`.
 
+## Business data API
+
+All paths start with `/tenants/{tenant_id}` and need a Keycloak token plus a membership. Reads need `business.read`; writes need `catalog.manage` (products, services, prices), `business_hours.manage` or `business_profile.manage`. Every successful write adds one `audit_events` row in the same transaction, with the fields that changed; a failed write leaves neither data nor audit row. There is no DELETE anywhere: items are archived (`status=archived`) and prices are ended (`valid_to`).
+
+| Method and path | What it does |
+|---|---|
+| `GET`, `PUT /business-profile` | the tenant's name, IANA timezone, ISO 4217 currency and contact. `PUT` replaces the whole profile |
+| `GET`, `PUT /business-hours` | the week. `PUT` takes all seven days (0 = Monday) and writes them in one transaction |
+| `GET /business-hours/status?at=` | open or closed at that moment in the profile's timezone, today's hours and the next opening |
+| `GET`, `POST /products`, `GET`, `PATCH /products/{product_id}` | SKU unique per tenant, availability, stock, status. `availability_updated_at` moves when availability or stock changes |
+| `GET`, `POST /services`, `GET`, `PATCH /services/{service_id}` | name unique per tenant, duration, booking, status |
+| `GET`, `POST /products/{product_id}/prices`, `PATCH /products/{product_id}/prices/{price_id}` | price history. `POST` adds a period; `PATCH` may change only `valid_to`. Overlapping periods for the same item and price type are refused with 409 |
+| `GET /products/{product_id}/price?at=` | the price in force then: a current discount, else the current list price, else `price: null` |
+| the same four under `/services/{service_id}` | service prices |
+| `GET /catalog?status=&after=&limit=&at=` | active products and services in one list with their current prices |
+
+Lists page with `limit` and `after` (the previous page's `next_after`). Money is sent and returned as a decimal string, never a float. Timestamps are always UTC in responses, whatever the database session's time zone is.
+
+## Business data for the sales agent
+
+`app/business/queries.py` holds the read-only queries the API uses and the later LangGraph tools will use: `effective_price`, `is_open_now`, `catalog` and `business_hours`. They run on a session that already carries the tenant, so RLS keeps them inside one tenant.
+
+- Prices, stock and opening hours come from these SQL queries, never from RAG or from the model's own words.
+- When the data is missing, the result says so (`price: null`, `reason: "profile_missing"` or `"hours_missing"`) instead of guessing.
+- Names and descriptions are tenant-written data. They are never treated as instructions to the model.
+
 ## Business data tables (migration 0015)
 
-`business_profiles` (one row per tenant: display name, IANA timezone, ISO 4217 currency, contact), `products` (SKU unique per tenant, availability, stock, status), `services`, `product_prices` (one row per item, price type and validity period; `numeric(12,2)`; overlapping periods for the same item and type are rejected by an exclusion constraint; amounts are never updated, a new row is added instead) and `business_hours` (one row per weekday, 0 = Monday). All five have forced RLS with `tenant_isolation`, composite foreign keys so a price can never point at another tenant's item, and `app_runtime` may select, insert and update listed columns only: no delete, no truncate, no change of `id`, `tenant_id`, `created_at` or of a price's amount. `app_platform` and `app_maintenance` have no rights on them. The APIs come in the next PRs.
+`business_profiles` (one row per tenant: display name, IANA timezone, ISO 4217 currency, contact), `products` (SKU unique per tenant, availability, stock, status), `services`, `product_prices` (one row per item, price type and validity period; `numeric(12,2)`; overlapping periods for the same item and type are rejected by an exclusion constraint; amounts are never updated, a new row is added instead) and `business_hours` (one row per weekday, 0 = Monday). All five have forced RLS with `tenant_isolation`, composite foreign keys so a price can never point at another tenant's item, and `app_runtime` may select, insert and update listed columns only: no delete, no truncate, no change of `id`, `tenant_id`, `created_at` or of a price's amount. `app_platform` and `app_maintenance` have no rights on them.
 
 ## Tests
 
