@@ -212,7 +212,7 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 | `PATCH /tenants/{tenant_id}/settings`, audited with old and new value | VERIFIED | integration tests with owner, admin and agent |
 | `retention_audit_days` and `voice_recording_enabled` closed in API and database | VERIFIED | integration tests |
 | Tests and quality gates | VERIFIED (local) | pytest 403 passed, coverage 97.11 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
-| Migration 0013 on the owner's Windows machine | NOT STARTED | needs separate approval |
+| Migration 0013 on the owner's Windows machine | VERIFIED | approved by the owner; backup `before-0013.dump` taken first; terminal output on 2026-12-29: `alembic_version` is 0013, API healthy |
 | Marking a tenant as deleted | NOT STARTED | needs an offboarding design |
 
 ## P2-11: rate limiting
@@ -229,7 +229,7 @@ Merged as PR #57 (merge commit f13963e, feature commit c124f51, 27 files) on 202
 | `X-Forwarded-For` ignored unless the proxy is trusted | VERIFIED | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh |
 | `GET /health/redis` | VERIFIED | healthy and unhealthy tests |
 | Tests and quality gates | VERIFIED | pytest 450 passed, coverage 97.43 percent (floor 95) in CI; Ruff, Pyright, Bandit, pip-audit, Gitleaks and Trivy clean |
-| On the owner's Windows machine | NOT STARTED | needs an image rebuild and API restart, no migration |
+| On the owner's Windows machine | VERIFIED | terminal output on 2026-12-29: image rebuilt, API healthy, `GET /health/redis` 200, six wrong admin tokens answered 401 401 401 401 401 429 |
 | Storing 401 failures in the database | NOT STARTED | separate task |
 | Redis password and TLS in production | NOT STARTED | part of the production setup |
 
