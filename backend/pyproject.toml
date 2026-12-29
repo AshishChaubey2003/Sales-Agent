@@ -54,3 +54,8 @@ branch = true
 
 [tool.coverage.report]
 show_missing = true
+# Abhi 97% hai; thoda neeche floor taaki chhote refactor na tootein.
+fail_under = 95
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]
