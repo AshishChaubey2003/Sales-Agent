@@ -102,8 +102,24 @@ Merged as PR #39 (merge commit 1975649, feature commits 9a30b9b and 17cfb10) on 
 | Gitleaks ignore for the JDBC address | INFO | .gitleaksignore holds two fingerprints tied to commit 9a30b9b |
 | Changing a password in .env after the first start | INFO | existing database and admin passwords do not change; hit locally and fixed without deleting volumes |
 | Giving `mfa-required` to owners and administrators | NOT STARTED | manual; Keycloak does not know the PostgreSQL memberships |
-| MFA evidence (acr or amr) checked by the API | NOT STARTED | test tokens had no amr claim; handle in P2-5 and P2-6 |
+| MFA evidence (acr or amr) checked by the API | NOT STARTED | test tokens had no amr claim; P2-5 does not check it, open for P2-6 |
 | Production mode (TLS, secret management) | NOT STARTED | local development only |
+
+## P2-5: Keycloak access token validation
+
+Merged as PR #42 (merge commit fe63851, feature commit 80f772b, 18 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on 80f772b (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52464545299) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52464824698).
+
+Roadmap change approved by the owner on 2026-12-29: P2-5 covers token validation only. Mapping `(issuer, subject)` to `users` moved to P2-6.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Signature, algorithm (RS256 only), iss, aud, exp and nbf checks | VERIFIED | tests/test_auth_tokens.py; bad tokens get 401 |
+| JWKS cache, key rotation and outage handling | VERIFIED | unit tests with local RSA keys and a fake key endpoint; 503 when no key was ever loaded |
+| `require_user` dependency and `GET /auth/me` | VERIFIED | unit tests |
+| Real Keycloak token accepted, changed signature and missing token rejected | VERIFIED | scripts/auth_smoke.py in the Compose integration test; also run in a sandbox against Keycloak 26.8.4 |
+| Tests and quality gates | VERIFIED (local) | pytest 159 passed, coverage 97.64 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
+| Mapping `(issuer, subject)` to `users` | NOT STARTED | moved to P2-6 |
+| Token revocation before expiry | INFO | not built; an access token works until it expires (300 seconds) |
 
 ## P0-1 and P0-2: documentation
 
@@ -135,7 +151,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
-| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation and RBAC not started; the platform admin token is a temporary stand-in |
+| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation done (P2-5); RBAC not started (P2-6); the platform admin token is a temporary stand-in |
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
 | Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |
 | DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |

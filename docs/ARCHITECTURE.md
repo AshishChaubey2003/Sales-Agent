@@ -33,7 +33,7 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 | Boundary | Not trusted | Check | Owner module | State |
 |---|---|---|---|---|
 | Customer browser to API | Tenant ID, message text, origin | Signed widget session, verified domain, rate limit | `app/auth`, `app/cache` | Not built |
-| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Not built. A temporary admin token is used (`app/api/admin_auth.py`) |
+| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Token checks built. Membership checks not built. Tenant endpoints still use a temporary admin token (`app/api/admin_auth.py`) |
 | API to PostgreSQL | Mistakes in application code | `app_runtime` role and forced RLS | `app/database`, migrations | Built |
 | API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Weak: the API can set the platform admin flag |
 | Migration step to database | Long-lived owner credentials in the API | Only the one-off `migrate` service gets them | `app/database/provision.py`, `compose.yaml` | Built |
