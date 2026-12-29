@@ -217,19 +217,22 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 
 ## P2-9: audited purge of old audit rows
 
-In review, not merged. Decisions approved by the owner on 2026-12-29: 365-day hard floor, `security_events` kept, orphan rows untouched, manual Compose job, record in PostgreSQL plus JSON logs. Migration 0014, no data change.
+Merged as PR #59 (merge commit c14e744, feature commit cc1e0d1, 25 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on cc1e0d1 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52496995959) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52497947375). Decisions approved by the owner on 2026-12-29: 365-day hard floor, `security_events` kept, orphan rows untouched, manual Compose job, record in PostgreSQL plus JSON logs. Migration 0014, no data change.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Migration 0014: trigger lets only `app_maintenance` delete, only with the flag, only rows past retention and 365 days | IN PROGRESS | tests/test_audit_purge_integration.py; scripts/check_migrations.sh |
-| UPDATE and TRUNCATE stay blocked for everyone, including the superuser | IN PROGRESS | integration tests; scripts/check_migrations.sh |
-| `app_maintenance`: exact rights, no ownership, no memberships, login only with a password | IN PROGRESS | integration tests; tests/test_owner_migrations_integration.py |
-| Deletes and the purge record in one transaction; failure recorded without details | IN PROGRESS | integration tests force a failure between delete and record |
-| Exact counts across batches | IN PROGRESS | 1200 rows in batches of 500 |
-| Purge record cannot be removed by the same or a later run | IN PROGRESS | integration test |
-| Orphan rows and tenants without settings untouched | IN PROGRESS | integration tests |
-| Going back from 0014 gives exactly 0012 | IN PROGRESS | fingerprint comparison in scripts/check_migrations.sh and tests |
-| Maintenance password only in `db-bootstrap` and `audit-purge` | IN PROGRESS | tests/test_compose_security.py; Compose job checks the API container |
+| Migration 0014: trigger lets only `app_maintenance` delete, only with the flag, only rows past retention and 365 days | VERIFIED | tests/test_audit_purge_integration.py; scripts/check_migrations.sh |
+| UPDATE and TRUNCATE stay blocked for everyone, including the superuser | VERIFIED | integration tests; scripts/check_migrations.sh |
+| `app_maintenance`: exact rights, no ownership, no memberships, login only with a password | VERIFIED | integration tests; tests/test_owner_migrations_integration.py |
+| Deletes and the purge record in one transaction; failure recorded without details | VERIFIED | integration tests force a failure between delete and record |
+| Exact counts across batches | VERIFIED | 1200 rows in batches of 500 |
+| Purge record cannot be removed by the same or a later run | VERIFIED | integration test |
+| Orphan rows and tenants without settings untouched | VERIFIED | integration tests |
+| Going back from 0014 gives exactly 0012 | VERIFIED | fingerprint comparison in scripts/check_migrations.sh and tests |
+| Maintenance password only in `db-bootstrap` and `audit-purge` | VERIFIED | tests/test_compose_security.py; Compose job checks the API container |
+| Purge on the Compose stack | VERIFIED | scripts/audit_purge_smoke.sh in the Compose job: rights, dry run, apply with nothing expired, no password |
+| Tests and quality gates | VERIFIED | pytest 494 passed, coverage 97.51 percent (floor 95) in CI; Ruff, Pyright, Bandit, pip-audit, Gitleaks and Trivy clean |
+| Same server, second database: 0012 refuses while `app_maintenance` has login or rights | DEFERRED | documented limit of merged 0012; one database per server |
 | On the owner's Windows machine (0014 and a new password) | NOT STARTED | needs separate approval and a backup first |
 | Retention for `security_events` | NOT STARTED | separate task |
 | Scheduler for the purge | DEFERRED | manual job by owner decision |
@@ -295,7 +298,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | app_runtime has INSERT only on audit_events | VERIFIED | runtime cannot SELECT, UPDATE, DELETE or TRUNCATE, cannot insert for another tenant; owner is blocked by the trigger; 9 integration tests passed on real Postgres and in CI |
 | POST /tenants writes an audit event in the same transaction | VERIFIED | 3 unit tests; on the real stack the audit row showed platform_admin, tenant.create, success, detail only the slug, and it survived deleting the tenant; PR #25 |
 | Audit events for denied or failed calls | IN PROGRESS | authenticated 403 denials are stored (P2-8); 401 and other failures are only logged; storing 401 is a separate task after P2-11 |
-| 365-day audit purge | IN PROGRESS | P2-9: migration 0014 and the `audit-purge` job |
+| 365-day audit purge | VERIFIED | P2-9 (PR #59): migration 0014 and the manual `audit-purge` job; not yet applied on the owner's machine |
 | Monthly partitioning of audit_events | DEFERRED | noted in DATABASE_DESIGN.md section 20 |
 
 ## Phase 2: known gaps
