@@ -90,7 +90,7 @@ Run a command inside the API container (this runs in Linux inside the container,
 - **quality job:** locked install, Ruff lint, Ruff format check, Pyright, migration up/down/up checks, Pytest with a 95 percent coverage floor, Bandit, pip-audit
 - **docker-build job:** builds the API image and scans it with Trivy (no push, no deploy)
 - **secret-scan job:** Gitleaks over the full history
-- **compose-integration job:** starts the stack, runs `migrate`, and runs `scripts/compose_smoke.sh`
+- **compose-integration job:** starts the stack, runs `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`
 
 ## Logging
 
@@ -133,6 +133,21 @@ Both passwords are never stored in Git. Generate random, different values and ke
 ## Tenants API (temporary admin token)
 
 `POST /tenants` and `GET /tenants/{slug}` need the header `X-Admin-Token` to match `PLATFORM_ADMIN_TOKEN` in `.env`. If the token is not configured the endpoints return 503, and a wrong token returns 401. This is a stand-in until Keycloak.
+
+## Login server (Keycloak, local development)
+
+The API does **not** validate Keycloak tokens yet (that is the next task). This sets up the server and the realm.
+
+1. Add `KEYCLOAK_ADMIN_PASSWORD` and `KEYCLOAK_DB_PASSWORD` to your `.env` (see `.env.example`).
+2. Start it:
+
+       docker compose --profile auth up -d --wait keycloak
+
+3. Admin console: <http://localhost:8080> (user `KEYCLOAK_ADMIN_USER`, default `admin`). Switch to the `sales-agent` realm.
+4. Create a user under **Users** (email is the username), then set a password of at least 12 characters under **Credentials**.
+5. For a tenant owner or administrator, assign the realm role `mfa-required` under **Role mapping**. Their next login asks them to set up an authenticator app (TOTP), and every login after that asks for a code. **This step is manual for now**: Keycloak does not know the memberships stored in PostgreSQL.
+
+The realm comes from `infra/keycloak/realm-export.json`, which holds no users, passwords or keys. It is imported only when the realm does not exist yet, so editing the file does not change an existing local realm. `start-dev` and plain HTTP on `127.0.0.1` are for local development only, not for production.
 
 ## Tests
 

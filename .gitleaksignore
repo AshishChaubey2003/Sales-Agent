@@ -1,0 +1,3 @@
+# P2-4 false positives: a JDBC address (host, port, database name), not a secret.
+9a30b9ba06389262f4194fa1108c8ec8ea8bc461:compose.yaml:generic-api-key:96
+9a30b9ba06389262f4194fa1108c8ec8ea8bc461:backend/tests/test_compose_security.py:generic-api-key:52
