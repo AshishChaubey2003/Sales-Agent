@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.middleware import install_request_handling
+from app.api.tenant_settings import router as tenant_settings_router
 from app.api.tenants import router as tenants_router
 from app.database.dependencies import get_settings
 from app.logging_config import configure_logging
@@ -21,3 +22,4 @@ install_request_handling(app)
 app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(tenants_router)
+app.include_router(tenant_settings_router)

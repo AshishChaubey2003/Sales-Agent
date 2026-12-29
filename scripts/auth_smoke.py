@@ -16,6 +16,7 @@ import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 KEYCLOAK = f"http://localhost:{os.environ.get('KEYCLOAK_HOST_PORT') or '8080'}"
 API = f"http://localhost:{os.environ.get('API_HOST_PORT') or '8001'}"
@@ -163,6 +164,12 @@ def main() -> None:
         expect("GET /auth/me with a changed signature", status, 401)
         status, _, _ = send(opener, me)
         expect("GET /auth/me without a token", status, 401)
+        # Token sahi hai, par user ki database me koi membership nahi.
+        settings = f"{API}/tenants/{uuid.uuid4()}/settings"
+        status, _, _ = send(opener, settings, token=token)
+        expect("tenant settings for a user without a membership", status, 403)
+        status, _, _ = send(opener, settings)
+        expect("tenant settings without a token", status, 401)
     finally:
         status, _, _ = send(
             opener, user_url, method="DELETE", token=admin_token(opener)

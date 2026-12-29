@@ -1,6 +1,6 @@
 # Architecture, trust boundaries and data flows
 
-This document describes the target system. Each part is marked **built** or **not built** as of migration 0007. Table details are in `DATABASE_DESIGN.md`.
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0008. Table details are in `DATABASE_DESIGN.md`.
 
 ## Style
 
@@ -33,7 +33,7 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 | Boundary | Not trusted | Check | Owner module | State |
 |---|---|---|---|---|
 | Customer browser to API | Tenant ID, message text, origin | Signed widget session, verified domain, rate limit | `app/auth`, `app/cache` | Not built |
-| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Token checks built. Membership checks not built. Tenant endpoints still use a temporary admin token (`app/api/admin_auth.py`) |
+| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Built. `POST /tenants` and `GET /tenants/{slug}` still use a temporary admin token (`app/api/admin_auth.py`) |
 | API to PostgreSQL | Mistakes in application code | `app_runtime` role and forced RLS | `app/database`, migrations | Built |
 | API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Weak: the API can set the platform admin flag |
 | Migration step to database | Long-lived owner credentials in the API | Only the one-off `migrate` service gets them | `app/database/provision.py`, `compose.yaml` | Built |
@@ -49,7 +49,16 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 - Keycloak says who the user is. PostgreSQL memberships, roles and permissions say what the user may do in which tenant.
 - A user is identified by the pair (issuer, subject).
 
-State: the identity tables are built (migration 0007). Keycloak runs in local Compose (`auth` profile) with an importable realm. The API validates access tokens (`app/auth/`). Mapping a token to a row in `users`, and RBAC, are not built; both belong to the RBAC task (P2-6).
+State: the identity tables are built (migration 0007). Keycloak runs in local Compose (`auth` profile) with an importable realm. The API validates access tokens (`app/auth/`). `require_permission` (`app/auth/authorization.py`) then checks the user, membership, role and permission in PostgreSQL on every request.
+
+- The API's database role can read common system roles (null tenant) and their permissions, but cannot change them. It has no write grants on the identity tables, and the policies refuse such writes even if a grant is added later.
+- It can read only `id`, `issuer` and `subject` from `users`, not the email columns. `users` is global and has no RLS.
+
+Open security items:
+
+- MFA is not checked by the API. Access tokens carried no usable MFA claim in tests, so this needs its own decision.
+- An issued token stays valid until it expires (300 seconds), even after logout or after the account is disabled in Keycloak. Tenant access can be cut at once by suspending the membership. `GET /auth/me` reads no database and still answers until expiry. There is no platform-wide disabled flag on `users`.
+- Denied requests are logged, not written to `audit_events`.
 
 ## Data flows (none of these is built)
 

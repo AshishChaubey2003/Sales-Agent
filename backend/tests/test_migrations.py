@@ -137,3 +137,15 @@ def test_identity_tables_have_forced_rls_and_read_only_grants(
     assert grants
     assert all(line.startswith("GRANT SELECT ON ") for line in grants)
     assert not any(" users " in line for line in grants)
+
+
+def test_system_roles_are_read_only_for_the_runtime_role(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0007:0008", sql=True)
+    sql = capsys.readouterr().out
+    for table in ("roles", "role_permissions"):
+        policy = f"CREATE POLICY system_roles_read ON {table} FOR SELECT TO app_runtime"
+        assert policy in sql
+    grants = [line for line in sql.splitlines() if line.startswith("GRANT")]
+    assert grants == ["GRANT SELECT (id, issuer, subject) ON users TO app_runtime;"]

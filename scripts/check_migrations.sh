@@ -45,4 +45,10 @@ expect "runtime cannot DELETE audit_events" \
   "$(q "select has_table_privilege('app_runtime','audit_events','DELETE')::text")" "false"
 expect "runtime can INSERT audit_events" \
   "$(q "select has_table_privilege('app_runtime','audit_events','INSERT')::text")" "true"
+for t in roles role_permissions permissions memberships users; do
+  expect "runtime cannot write $t" \
+    "$(q "select has_any_column_privilege('app_runtime','$t','INSERT,UPDATE') or has_table_privilege('app_runtime','$t','DELETE,TRUNCATE')")" "f"
+done
+expect "runtime cannot read users email columns" \
+  "$(q "select has_column_privilege('app_runtime','users','email_ciphertext','SELECT') or has_column_privilege('app_runtime','users','email_blind_index','SELECT')")" "f"
 echo "migration checks passed"
