@@ -10,7 +10,7 @@ from pydantic import SecretStr
 from sqlalchemy.exc import OperationalError
 
 from app.config import Settings
-from app.database.dependencies import get_session, get_settings
+from app.database.dependencies import get_platform_session, get_settings
 from app.main import app
 
 TENANT_ID = UUID("44444444-4444-4444-4444-444444444444")
@@ -53,6 +53,7 @@ def make_settings() -> Settings:
     settings = Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]
         app_runtime_password=SecretStr("x"),
+        app_platform_password=SecretStr("y"),
     )
     settings.platform_admin_token = SecretStr(TOKEN)
     return settings
@@ -67,7 +68,7 @@ def client() -> Iterator[TestClient]:
 
 def use(session: RecordingSession) -> None:
     app.dependency_overrides[get_settings] = make_settings
-    app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_platform_session] = lambda: session
 
 
 def test_create_tenant_writes_one_audit_event(client: TestClient) -> None:
@@ -75,11 +76,10 @@ def test_create_tenant_writes_one_audit_event(client: TestClient) -> None:
     use(session)
     response = client.post("/tenants", json=BODY, headers=HEADERS)
     assert response.status_code == 201
-    admin_flag = session.index_of("app.platform_admin")
     insert_tenant = session.index_of("INSERT INTO tenants")
     set_context = session.index_of("app.tenant_id")
     audit = session.index_of("INSERT INTO audit_events")
-    assert admin_flag < insert_tenant < set_context < audit
+    assert insert_tenant < set_context < audit
     params = session.params[audit]
     assert params["action"] == "tenant.create"
     assert params["actor_type"] == "platform_admin"
@@ -114,15 +114,3 @@ def test_tenant_is_not_committed_when_audit_fails(client: TestClient) -> None:
     response = client.post("/tenants", json=BODY, headers=HEADERS)
     assert response.status_code == 500
     assert not session.committed
-
-
-def test_get_tenant_sets_platform_admin_flag_before_the_query(
-    client: TestClient,
-) -> None:
-    session = RecordingSession()
-    use(session)
-    response = client.get("/tenants/acme", headers=HEADERS)
-    assert response.status_code == 200
-    flag = session.index_of("app.platform_admin")
-    select = session.index_of("FROM tenants WHERE slug")
-    assert flag < select

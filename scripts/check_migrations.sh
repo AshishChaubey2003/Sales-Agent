@@ -33,6 +33,12 @@ expect "app_runtime is NOSUPERUSER/NOBYPASSRLS" \
   "$(q "select rolsuper::text||','||rolbypassrls::text from pg_roles where rolname='app_runtime'")" \
   "false,false"
 
+expect "app_platform is NOSUPERUSER/NOBYPASSRLS" \
+  "$(q "select rolsuper::text||','||rolbypassrls::text from pg_roles where rolname='app_platform'")" \
+  "false,false"
+expect "runtime cannot create tenants" \
+  "$(q "select has_any_column_privilege('app_runtime','tenants','INSERT,UPDATE')")" "f"
+
 for t in tenants tenant_settings roles memberships role_permissions; do
   expect "$t has forced RLS" \
     "$(q "select relrowsecurity::text||','||relforcerowsecurity::text from pg_class where relname='$t'")" \

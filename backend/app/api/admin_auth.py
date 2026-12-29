@@ -18,8 +18,14 @@ def require_platform_admin(
 ) -> None:
     """Platform admin ka token check karta hai. Keycloak aane tak ka raasta."""
     expected = settings.platform_admin_token
-    if expected is None or len(expected.get_secret_value()) < MIN_TOKEN_LENGTH:
-        # Token set hi nahi hai, to endpoint band rakho (fail closed).
+    database = settings.app_platform_password
+    if (
+        expected is None
+        or len(expected.get_secret_value()) < MIN_TOKEN_LENGTH
+        or database is None
+        or not database.get_secret_value()
+    ):
+        # Token ya platform password set nahi hai, to endpoint band (fail closed).
         raise HTTPException(status_code=503, detail="Admin access is not configured")
     # Bytes se compare: header me non-ASCII ho to compare_digest(str) TypeError
     # deta hai aur 500 ban jata hai. Bytes me galat token sirf 401 deta hai.

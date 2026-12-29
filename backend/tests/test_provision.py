@@ -4,6 +4,7 @@ from app.config import MigrationSettings
 from app.database.provision import (
     ProvisionError,
     check_credentials,
+    check_platform_password,
     main,
     validate_role_flags,
 )
@@ -43,6 +44,30 @@ def test_valid_credentials_return_runtime_password(
     monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
     monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
     assert check_credentials(make_settings()) == "runtime-secret"
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"), [("", None), ("platform-secret", "platform-secret")]
+)
+def test_platform_password_is_optional(
+    monkeypatch: pytest.MonkeyPatch, platform: str, expected: str | None
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    monkeypatch.setenv("APP_PLATFORM_PASSWORD", platform)
+    assert check_platform_password(make_settings()) == expected
+
+
+@pytest.mark.parametrize("reused", ["owner-secret", "runtime-secret"])
+def test_platform_password_must_differ_from_the_others(
+    monkeypatch: pytest.MonkeyPatch, reused: str
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    monkeypatch.setenv("APP_PLATFORM_PASSWORD", reused)
+    with pytest.raises(ProvisionError, match="must differ") as info:
+        check_platform_password(make_settings())
+    assert reused not in str(info.value)
 
 
 def test_main_fails_safely_without_owner_password(
@@ -104,9 +129,12 @@ def test_main_reports_success(
 ) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
     monkeypatch.setattr("app.database.provision.MigrationSettings", _no_env_file)
+    monkeypatch.setenv("APP_PLATFORM_PASSWORD", "")
     monkeypatch.setattr("app.database.provision.provision", lambda _settings: None)
     assert main() == 0
-    assert "runtime role configured" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "runtime role configured" in out
+    assert "platform role login is disabled" in out
 
 
 def test_main_reports_provision_failure_without_secrets(

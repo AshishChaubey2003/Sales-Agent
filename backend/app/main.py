@@ -11,7 +11,11 @@ from app.logging_config import configure_logging
 
 def _secret_values() -> list[str]:
     settings = get_settings()
-    secrets = [settings.platform_admin_token, settings.app_runtime_password]
+    secrets = [
+        settings.platform_admin_token,
+        settings.app_runtime_password,
+        settings.app_platform_password,
+    ]
     return [s.get_secret_value() for s in secrets if s is not None]
 
 

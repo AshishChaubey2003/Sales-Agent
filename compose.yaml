@@ -16,6 +16,7 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in .env}
+      APP_PLATFORM_PASSWORD: ${APP_PLATFORM_PASSWORD:-}
       PLATFORM_ADMIN_TOKEN: ${PLATFORM_ADMIN_TOKEN:-}
       # Issuer browser wala address, JWKS Docker network wala.
       KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-8080}/realms/sales-agent
@@ -50,6 +51,7 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in .env}
+      APP_PLATFORM_PASSWORD: ${APP_PLATFORM_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy

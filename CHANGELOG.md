@@ -33,4 +33,5 @@ All notable changes to this project are recorded here.
 - Migration 0007: identity tables with Row-Level Security
 - Migration 0008: the runtime role can read system roles and look up users by `(issuer, subject)`
 - Migration 0009: `owner`, `admin` and `agent` system roles
+- Migration 0010: `app_platform` database role for the platform admin endpoints (`APP_PLATFORM_PASSWORD`); `app_runtime` can no longer create or list tenants
 - `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`

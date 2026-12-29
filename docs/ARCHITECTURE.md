@@ -1,6 +1,6 @@
 # Architecture, trust boundaries and data flows
 
-This document describes the target system. Each part is marked **built** or **not built** as of migration 0009. Table details are in `DATABASE_DESIGN.md`.
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0010. Table details are in `DATABASE_DESIGN.md`.
 
 ## Style
 
@@ -35,7 +35,7 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 | Customer browser to API | Tenant ID, message text, origin | Signed widget session, verified domain, rate limit | `app/auth`, `app/cache` | Not built |
 | Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Built. `POST /tenants` and `GET /tenants/{slug}` still use a temporary admin token (`app/api/admin_auth.py`) |
 | API to PostgreSQL | Mistakes in application code | `app_runtime` role and forced RLS | `app/database`, migrations | Built |
-| API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Weak: the API can set the platform admin flag |
+| API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Built for tenants: only `app_platform` can list or create them. The API process holds both passwords, so a fully compromised process still has access |
 | Migration step to database | Long-lived owner credentials in the API | Only the one-off `migrate` service gets them | `app/database/provision.py`, `compose.yaml` | Built |
 | Model to tools | Every model output | Schema, permission, business rule, idempotency | `app/tools` | Not built |
 | Documents to prompt | Text inside documents | Treated as data, never as instructions | `app/ai` | Not built |
@@ -76,7 +76,8 @@ Open security items:
 |---|---|---|
 | One tenant reads another tenant's data | Forced RLS, composite tenant-aware keys, isolation tests | Built for existing tables |
 | Compromised API changes the schema | The API has no owner credentials | Built |
-| Compromised API acts as platform admin | Separate database role | Not built |
+| SQL injection in a normal endpoint acts as platform admin | Separate database role `app_platform` | Built |
+| Fully compromised API process acts as platform admin | A separate admin service | Not built |
 | Secrets appear in logs | Redaction, no query strings in access logs | Built |
 | Audit history is altered | Append-only table with triggers | Built |
 | Login guessing and request floods | MFA for owners and admins, rate limiting | Not built |

@@ -1,6 +1,6 @@
 # Database Design
 
-Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0009): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0010): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
@@ -815,6 +815,8 @@ The first version of `audit_events` is a simple table without partitions.
 
 ## 21. Row-Level Security on tenants as built (migration 0006)
 
+Migration 0010 replaced the platform admin flag described here, see section 25.
+
 - `tenants` has RLS enabled and forced.
 - Policy `tenant_isolation` (SELECT only): a tenant context sees only its own tenant row. A tenant context cannot insert tenants.
 - Policy `platform_admin_access` (all commands): rows are visible and writable only when `app.platform_admin` is `on` for the transaction. `POST /tenants` and `GET /tenants/{slug}` set it with `set_platform_admin`.
@@ -849,3 +851,13 @@ The first version of `audit_events` is a simple table without partitions.
 - `members.manage` is owner-only, so an admin cannot promote anyone. The member API (not built) must check it before every role change. Today `app_runtime` cannot write memberships at all.
 - An existing system role with the same name is reused only if it ends up with exactly these permissions. Otherwise the migration stops and changes nothing.
 - Rollback removes the three roles. It is refused while any membership uses one of them.
+
+## 25. Platform role as built (migration 0010)
+
+- Decision (owner, 2026-12-29): same API, separate PostgreSQL login for the platform admin endpoints.
+- `app_platform` can SELECT `id`, `slug`, `name`, `status` and INSERT `slug`, `name` on `tenants`, and INSERT into `audit_events`. It has no other table rights and no BYPASSRLS.
+- Policies `platform_read` and `platform_create` on `tenants` apply only to `app_platform`. The policy that trusted the `app.platform_admin` setting is gone, so that setting no longer grants anything.
+- `app_runtime` lost INSERT on `tenants`. It still reads its own tenant row through `tenant_isolation`.
+- `app_platform` chooses the tenant ID for its audit rows, because the policy on `audit_events` follows the `app.tenant_id` setting.
+- The migration creates the role without a password. `app.database.provision` sets it, or removes it when `APP_PLATFORM_PASSWORD` is empty.
+- Limit: the API process holds both passwords. This stops SQL injection in normal endpoints, not a full takeover of the process.
