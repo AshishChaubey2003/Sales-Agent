@@ -164,6 +164,9 @@ jobs:
       - name: Keycloak smoke test
         run: bash scripts/keycloak_smoke.sh
 
+      - name: API accepts a real Keycloak token
+        run: python3 scripts/auth_smoke.py
+
       - name: Show API logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=100 api

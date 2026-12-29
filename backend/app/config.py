@@ -25,10 +25,25 @@ class Settings(BaseSettings):
     # Keycloak aane tak platform admin ka token. Na ho to admin endpoints band.
     platform_admin_token: SecretStr | None = None
 
+    # Keycloak token ki jaanch. Issuer wahi jo token me likha hota hai; JWKS URL
+    # wahan ka jahan se API keys la sakti hai (Docker me alag host). Khaali ho to
+    # login wale endpoints 503 dete hain.
+    keycloak_issuer: str | None = None
+    keycloak_jwks_url: str | None = None
+    keycloak_audience: str = "sales-agent-api"
+
     redis_host: str = "localhost"
     redis_port: int = 6379
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
+
+    @field_validator("keycloak_jwks_url")
+    @classmethod
+    def _http_jwks_url(cls, value: str | None) -> str | None:
+        # urlopen `file://` bhi khol leta hai, isliye sirf http/https.
+        if value and not value.startswith(("http://", "https://")):
+            raise ValueError("KEYCLOAK_JWKS_URL must be an http or https URL")
+        return value
 
     @field_validator("log_level")
     @classmethod

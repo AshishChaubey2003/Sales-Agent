@@ -29,4 +29,5 @@ All notable changes to this project are recorded here.
 - Owner credentials moved to a one-off `migrate` service, which also sets the runtime role password
 - Request IDs, JSON logging with secret redaction, and `LOG_LEVEL`
 - Keycloak 26.8.4 in local Compose (`auth` profile) with its own database, a secret-free realm export and TOTP for the `mfa-required` role
+- Keycloak access token validation (`app/auth/`), a `require_user` dependency and `GET /auth/me`. Mapping `(issuer, subject)` to `users` moved from P2-5 to P2-6
 - Migration 0007: identity tables with Row-Level Security

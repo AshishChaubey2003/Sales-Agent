@@ -136,7 +136,7 @@ Both passwords are never stored in Git. Generate random, different values and ke
 
 ## Login server (Keycloak, local development)
 
-The API does **not** validate Keycloak tokens yet (that is the next task). This sets up the server and the realm.
+The API validates access tokens from this realm (see **Token validation** below). Roles, permissions and tenant checks are not built yet.
 
 1. Add `KEYCLOAK_ADMIN_PASSWORD` and `KEYCLOAK_DB_PASSWORD` to your `.env` (see `.env.example`).
 2. Start it:
@@ -148,6 +148,17 @@ The API does **not** validate Keycloak tokens yet (that is the next task). This 
 5. For a tenant owner or administrator, assign the realm role `mfa-required` under **Role mapping**. Their next login asks them to set up an authenticator app (TOTP), and every login after that asks for a code. **This step is manual for now**: Keycloak does not know the memberships stored in PostgreSQL.
 
 The realm comes from `infra/keycloak/realm-export.json`, which holds no users, passwords or keys. It is imported only when the realm does not exist yet, so editing the file does not change an existing local realm. `start-dev` and plain HTTP on `127.0.0.1` are for local development only, not for production.
+
+## Token validation
+
+`GET /auth/me` needs `Authorization: Bearer <access token>` and returns the token's `issuer` and `subject`.
+
+- Accepted only: RS256 signature from the realm's keys, matching `iss`, `aud` containing `sales-agent-api`, not expired, `nbf` not in the future, and an access token (not an ID token).
+- A missing or bad token gets 401. If Keycloak is not configured, or its keys were never loaded and it cannot be reached, the answer is 503.
+- Signing keys are cached for 5 minutes. A new key ID triggers a reload, at most once every 30 seconds.
+- A token stays valid until it expires (5 minutes), even if the user is disabled or signs out.
+
+Check it against the running stack (needs `KEYCLOAK_ADMIN_PASSWORD` in the shell): `python scripts/auth_smoke.py`.
 
 ## Tests
 
