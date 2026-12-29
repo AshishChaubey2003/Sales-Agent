@@ -28,4 +28,5 @@ All notable changes to this project are recorded here.
 - CI: coverage floor, migration checks, Bandit, Gitleaks, Trivy and a Docker Compose integration test
 - Owner credentials moved to a one-off `migrate` service, which also sets the runtime role password
 - Request IDs, JSON logging with secret redaction, and `LOG_LEVEL`
+- Keycloak 26.8.4 in local Compose (`auth` profile) with its own database, a secret-free realm export and TOTP for the `mfa-required` role
 - Migration 0007: identity tables with Row-Level Security

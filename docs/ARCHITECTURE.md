@@ -49,7 +49,7 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 - Keycloak says who the user is. PostgreSQL memberships, roles and permissions say what the user may do in which tenant.
 - A user is identified by the pair (issuer, subject).
 
-State: the identity tables are built (migration 0007). Keycloak, JWT validation and RBAC are not built.
+State: the identity tables are built (migration 0007). Keycloak runs in local Compose (`auth` profile) with an importable realm. JWT validation and RBAC are not built.
 
 ## Data flows (none of these is built)
 

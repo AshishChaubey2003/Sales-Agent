@@ -24,6 +24,16 @@ Decisions and workflow for the Part 1 foundation.
 - Named volumes: `postgres_data`, `redis_data`. They survive `docker compose down`. `docker compose down -v` deletes them and all database data.
 - Compose project name is `voice-sales-agent`. Other local projects use their own names and volumes; do not delete volumes you did not create for this project.
 
+## Keycloak (local development)
+
+- Services `keycloak` (pinned `26.8.4`) and `keycloak-db` are behind the `auth` profile, so a plain `docker compose up` does not start them.
+- `docker compose --profile auth up -d --wait keycloak` starts both. Published only on `127.0.0.1:8080` (`KEYCLOAK_HOST_PORT`).
+- Keycloak has its own Postgres and volume `keycloak_db_data`. It never touches `postgres_data`.
+- The realm is imported from `infra/keycloak/realm-export.json` only if it does not exist yet.
+- MFA: users with the realm role `mfa-required` must use TOTP (flow `browser-mfa`). Assigning the role is manual until the API manages users.
+- Production mode (TLS, `start`, secret management) is not done.
+- To upgrade, change the image tag, the test that pins it, and check the Keycloak release notes.
+
 ## Local commands (PowerShell on Windows)
 
     docker compose build                         # build images
@@ -55,7 +65,7 @@ File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull request
 - Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, migrations on a Postgres service container, Pytest with coverage (including the Row-Level Security integration tests), pip-audit.
 - Job `docker-build`: builds the image using the project Dockerfile and scans it with Trivy. Nothing is pushed.
 - Job `secret-scan`: Gitleaks over the full history.
-- Job `compose-integration`: starts the stack, runs the `migrate` service and the smoke test.
+- Job `compose-integration`: starts the stack, runs the `migrate` service and the smoke test, then imports the Keycloak realm into an empty database and checks the discovery document.
 - The `quality` job also checks migrations up, down and up, enforces the coverage floor and runs Bandit.
 - The `secret-scan` and `compose-integration` jobs are not yet required checks in the `protect-main` ruleset.
 - A failing step fails the job and the check.
