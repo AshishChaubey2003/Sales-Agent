@@ -1,6 +1,6 @@
 # Database Design
 
-Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0010): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0011): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
@@ -861,3 +861,15 @@ Migration 0010 replaced the platform admin flag described here, see section 25.
 - `app_platform` chooses the tenant ID for its audit rows, because the policy on `audit_events` follows the `app.tenant_id` setting.
 - The migration creates the role without a password. `app.database.provision` sets it, or removes it when `APP_PLATFORM_PASSWORD` is empty.
 - Limit: the API process holds both passwords. This stops SQL injection in normal endpoints, not a full takeover of the process.
+
+## 26. Security events as built (migration 0011)
+
+- Decision (owner, 2026-12-29): store authenticated 403 denials only. 401 failures stay in the application logs until rate limiting exists, because anyone can cause them without logging in.
+- Columns: `id`, `created_at`, `user_id`, `target_tenant_id`, `permission`, `request_id`. No token, issuer, subject or other personal data.
+- `user_id` is null when the token is valid but no row in `users` matches it.
+- `target_tenant_id` is what the client asked for. The tenant may not exist, so there is no foreign key. It is a separate table so that an outsider cannot add rows to another tenant's `audit_events`.
+- `request_id` can come from the client's `X-Request-ID` header. It is not unique and is not proof of anything by itself.
+- `app_runtime` can INSERT four columns and nothing else. It cannot set `id` or `created_at`. `app_platform` has no access. Triggers block UPDATE, DELETE and TRUNCATE for the owner role too.
+- RLS is forced. The only policy is for INSERT and requires `target_tenant_id` to match the transaction's tenant setting.
+- If the insert fails, the request is still answered with the same 403 and an error is logged. The event is lost in that case.
+- No API or role for reading events exists yet, and no retention purge is built.

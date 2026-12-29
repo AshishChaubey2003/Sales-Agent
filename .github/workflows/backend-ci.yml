@@ -172,6 +172,17 @@ jobs:
       - name: API accepts a real Keycloak token
         run: python3 scripts/auth_smoke.py
 
+      # auth_smoke me ek hi 403 hota hai; 401 aur 200 ka record nahi banna chahiye.
+      - name: The denied request left exactly one security event
+        run: |
+          got="$(docker compose exec -T postgres psql -U app_user -d voice_sales_agent -Atc \
+            "select count(*), min(permission), count(request_id), count(user_id) from security_events")"
+          if [ "$got" != "1|tenant_settings.read|1|0" ]; then
+            echo "FAIL: unexpected security events: $got" >&2
+            exit 1
+          fi
+          echo "ok: one security event with the denied permission"
+
       - name: Show API logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=100 api
