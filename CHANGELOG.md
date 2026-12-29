@@ -39,4 +39,5 @@ All notable changes to this project are recorded here.
 - Migration 0013: every tenant has a settings row, positive retention days, narrower rights on `tenant_settings`
 - `GET /tenants`, `PATCH /tenants/{slug}` and `PATCH /tenants/{tenant_id}/settings`
 - Rate limits in Redis for wrong admin and login tokens, user requests and denied requests; `GET /health/redis`; `TRUSTED_PROXY_IPS`
+- Migration 0014: `app_maintenance` may delete expired `audit_events` rows under the table trigger (365-day floor); `audit-purge` one-off service, `APP_MAINTENANCE_PASSWORD`
 - `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`

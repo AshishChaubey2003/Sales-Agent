@@ -3,7 +3,7 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.config import BootstrapSettings, OwnerSettings, Settings
+from app.config import BootstrapSettings, MaintenanceSettings, OwnerSettings, Settings
 
 
 def build_database_url(settings: BootstrapSettings) -> URL:
@@ -26,6 +26,21 @@ def build_owner_database_url(settings: OwnerSettings) -> URL:
     return URL.create(
         drivername="postgresql+psycopg",
         username="app_owner",
+        password=password.get_secret_value(),
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        database=settings.postgres_db,
+    )
+
+
+def build_maintenance_database_url(settings: MaintenanceSettings) -> URL:
+    """app_maintenance ka URL. Sirf audit purge isse chalta hai."""
+    password = settings.app_maintenance_password
+    if password is None or not password.get_secret_value():
+        raise ValueError("APP_MAINTENANCE_PASSWORD is not set")
+    return URL.create(
+        drivername="postgresql+psycopg",
+        username="app_maintenance",
         password=password.get_secret_value(),
         host=settings.postgres_host,
         port=settings.postgres_port,

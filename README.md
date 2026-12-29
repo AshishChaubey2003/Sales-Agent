@@ -90,7 +90,7 @@ Run a command inside the API container (this runs in Linux inside the container,
 - **quality job:** locked install, Ruff lint, Ruff format check, Pyright, migration up/down/up checks, Pytest with a 95 percent coverage floor, Bandit, pip-audit
 - **docker-build job:** builds the API image and scans it with Trivy (no push, no deploy)
 - **secret-scan job:** Gitleaks over the full history
-- **compose-integration job:** starts the stack, runs `db-bootstrap`, `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`, checks the rate limits and a Redis outage with `scripts/rate_limit_smoke.sh`, and last tests backup, restore and the 0012 rollback
+- **compose-integration job:** starts the stack, runs `db-bootstrap`, `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`, checks the rate limits and a Redis outage with `scripts/rate_limit_smoke.sh`, runs the audit purge with `scripts/audit_purge_smoke.sh`, and last tests backup, restore and the 0012 rollback
 
 ## Rate limits
 
@@ -140,7 +140,7 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 | `app_owner` | `migrate` | Owns the tables, runs migrations from 0013 on. Not a superuser, forced RLS applies to it |
 | `app_runtime` | API | Normal endpoints, RLS applies |
 | `app_platform` | API | The two platform admin endpoints |
-| `app_maintenance` | nobody yet | Cannot log in and has no rights. Reserved for the audit purge |
+| `app_maintenance` | `audit-purge` | Deletes expired `audit_events` rows, one tenant at a time, under the table's own trigger. Can log in only while `APP_MAINTENANCE_PASSWORD` is set |
 
 The API container gets neither the superuser nor the `app_owner` password, and never falls back to another role.
 
@@ -149,13 +149,27 @@ First setup, or after changing a database password:
     docker compose --profile bootstrap run --rm db-bootstrap
     docker compose --profile migrate run --rm migrate
 
-An ordinary update with new migrations needs only `migrate`. Both are safe to run again, stop with a clear message if something is wrong, and never print a password. All database passwords must differ. `APP_PLATFORM_PASSWORD` is optional: without it the `app_platform` login is disabled.
+An ordinary update with new migrations needs only `migrate`. Both are safe to run again, stop with a clear message if something is wrong, and never print a password. All database passwords must differ. `APP_PLATFORM_PASSWORD` and `APP_MAINTENANCE_PASSWORD` are optional: without them the `app_platform` and `app_maintenance` logins are disabled.
 
 **Upgrading a database from before migration 0012:** make a backup (see `docs/DEVOPS.md`), set `APP_OWNER_PASSWORD` in `.env`, rebuild the image, then run both commands above.
 
 To see the current migration: `docker compose --profile migrate run --rm migrate alembic current`.
 
 Passwords are never stored in Git. Generate random, different values and keep them in `.env` (see `.env.example`).
+
+## Audit purge
+
+`audit_events` is append-only for everyone. The only way out is the purge, run by hand:
+
+    docker compose --profile maintenance run --rm audit-purge                                              # counts only
+    docker compose --profile maintenance run --rm audit-purge python -m app.database.purge_audit --apply   # deletes
+
+- Per tenant, rows older than `retention_audit_days` go, and never rows younger than 365 days, whatever the setting says. The table trigger enforces both; the script only drives it.
+- Each tenant is one transaction: the deletes and one `audit_events` row (`actor_type` `system`, action `audit_events.purge`, the count and the cutoff) succeed together or not at all. A failed tenant gets a `failure` row and the run exits with 1; the other tenants still run.
+- Logs are JSON lines with a `run_id`, the tenant and the count. No row contents, no password.
+- Rows whose tenant no longer exists are not touched. `security_events` is never touched.
+- `app_maintenance` cannot update or truncate anything, and cannot read audit details.
+- On a server that holds another database with migration 0014 applied, the role already has login and rights, and migration 0012 refuses to run on a new database there. Use one database per server, or run `db-bootstrap` with `APP_MAINTENANCE_PASSWORD` empty and the old database on 0013 first.
 
 ## Tenants API (temporary admin token)
 

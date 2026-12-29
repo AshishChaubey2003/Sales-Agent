@@ -33,17 +33,20 @@ ROLE_FLAGS = (
     "SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = :r"
 )
 BEFORE_OWNER_REVISION = "0011"
-# Paanchon flags aur memberships. app_maintenance login bhi nahi kar sakta.
+# Paanchon flags aur memberships. app_maintenance ke paas grants (deptype a) aur
+# policies (r) ho sakti hain (0014), par wo kisi object ka owner (o) kabhi nahi.
 UNSAFE_ROLES = (
     "SELECT r.rolname::text FROM pg_catalog.pg_roles r WHERE r.rolname IN "
     "('app_owner', 'app_maintenance', 'app_runtime', 'app_platform') AND ("
     "r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb "
-    "OR r.rolreplication OR (r.rolname = 'app_maintenance' AND (r.rolcanlogin "
-    "OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend s WHERE s.refobjid = r.oid "
-    "AND s.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass))) "
+    "OR r.rolreplication OR (r.rolname = 'app_maintenance' "
+    "AND EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend s WHERE s.refobjid = r.oid "
+    "AND s.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass "
+    "AND s.deptype NOT IN ('a', 'r'))) "
     "OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m "
     "WHERE r.oid IN (m.member, m.roleid))) ORDER BY 1"
 )
+MAINTENANCE_ROLE = "app_maintenance"
 END_SESSIONS = (
     "SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity "
     "WHERE usename = 'app_owner'"
@@ -97,13 +100,37 @@ def check_owner_password(settings: BootstrapSettings) -> str:
     return owner.get_secret_value()
 
 
-def validate_role_flags(flags: Row[tuple[bool, bool, bool]] | None) -> None:
-    """Role RLS bypass nahi kar sakta, aur login kar sakta hai: check."""
+def check_maintenance_password(settings: BootstrapSettings) -> str | None:
+    """Maintenance password optional hai. Diya ho to baaki chaaron se alag."""
+    maintenance = settings.app_maintenance_password
+    if maintenance is None or not maintenance.get_secret_value():
+        return None
+    others = (
+        settings.postgres_password,
+        settings.app_runtime_password,
+        settings.app_platform_password,
+        settings.app_owner_password,
+    )
+    if maintenance.get_secret_value() in {o.get_secret_value() for o in others if o}:
+        raise ProvisionError(
+            "APP_MAINTENANCE_PASSWORD must differ from the other passwords"
+        )
+    return maintenance.get_secret_value()
+
+
+def validate_role_flags(
+    flags: Row[tuple[bool, bool, bool]] | None, maintenance: bool = False
+) -> None:
+    """Role RLS bypass nahi kar sakta, aur login kar sakta hai: check.
+
+    app_maintenance ka login password ke saath aata-jaata hai, isliye uske liye
+    login flag yahan nahi dekha jata.
+    """
     if flags is None:
         raise ProvisionError("database role does not exist after migrations")
     if flags.rolsuper or flags.rolbypassrls:
         raise ProvisionError("database role must be NOSUPERUSER and NOBYPASSRLS")
-    if not flags.rolcanlogin:
+    if not flags.rolcanlogin and not maintenance:
         raise ProvisionError("database role cannot log in")
 
 
@@ -132,11 +159,16 @@ def set_passwords(connection: Connection, passwords: dict[str, str | None]) -> N
         raise ProvisionError("could not open a database connection")
     for user, password in passwords.items():
         flags = connection.execute(text(ROLE_FLAGS), {"r": user}).one_or_none()
-        validate_role_flags(flags)
+        maintenance = user == MAINTENANCE_ROLE
+        validate_role_flags(flags, maintenance)
         # None = password hata do: us role se koi login nahi kar sakta.
+        # app_maintenance ka login flag bhi password ke saath aata-jaata hai.
+        login = sql.SQL("")
+        if maintenance:
+            login = sql.SQL(" LOGIN" if password else " NOLOGIN")
         raw.execute(
-            sql.SQL("ALTER ROLE {} PASSWORD {}").format(
-                sql.Identifier(user), sql.Literal(password)
+            sql.SQL("ALTER ROLE {}{} PASSWORD {}").format(
+                sql.Identifier(user), login, sql.Literal(password)
             )
         )
     unsafe = list(connection.execute(text(UNSAFE_ROLES)).scalars())
@@ -160,6 +192,7 @@ def provision(settings: BootstrapSettings) -> None:
         settings.app_runtime_user: check_credentials(settings),
         settings.app_platform_user: check_platform_password(settings),
         "app_owner": check_owner_password(settings),
+        MAINTENANCE_ROLE: check_maintenance_password(settings),
     }
     engine = bootstrap_engine(settings)
     try:
@@ -233,6 +266,9 @@ def main(arguments: Sequence[str] = ()) -> int:
     platform = settings.app_platform_password
     if platform is None or not platform.get_secret_value():
         print("APP_PLATFORM_PASSWORD is not set; platform role login is disabled")
+    maintenance = settings.app_maintenance_password
+    if maintenance is None or not maintenance.get_secret_value():
+        print("APP_MAINTENANCE_PASSWORD is not set; audit purge login is disabled")
     return 0
 
 

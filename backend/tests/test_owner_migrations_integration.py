@@ -26,6 +26,7 @@ from app.database.migration_guard import check_steps, install
 from app.database.ownership import CORE_TABLES, objects_with_another_owner
 from app.database.provision import ProvisionError, provision, rollback_owner
 from app.database.session import build_database_url, build_owner_database_url
+from tests.conftest import maintenance_role_parked
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("INTEGRATION_DB") != "1",
@@ -61,11 +62,12 @@ def superuser(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
         conn.exec_driver_sql(f"CREATE DATABASE {DATABASE}")
     monkeypatch.setenv("POSTGRES_DB", DATABASE)
     engine = create_engine(build_database_url(bootstrap_settings()))
-    yield engine
-    engine.dispose()
-    with admin.connect() as conn:
-        conn.exec_driver_sql(f"DROP DATABASE {DATABASE} WITH (FORCE)")
-        conn.exec_driver_sql("ALTER ROLE app_owner LOGIN")
+    with maintenance_role_parked(admin):
+        yield engine
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f"DROP DATABASE {DATABASE} WITH (FORCE)")
+            conn.exec_driver_sql("ALTER ROLE app_owner LOGIN")
     admin.dispose()
 
 
@@ -151,7 +153,10 @@ def test_every_later_migration_can_go_back_to_exactly_0012(superuser: Engine) ->
         assert differences(conn) == []
 
 
-def test_new_roles_have_exact_flags_and_no_way_up(superuser: Engine) -> None:
+def test_new_roles_have_exact_flags_and_no_way_up(
+    superuser: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """app_maintenance ka login password ke saath aata-jaata hai (P2-9)."""
     provision(bootstrap_settings())
     query = text(
         "SELECT rolname::text, rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, "
@@ -163,10 +168,17 @@ def test_new_roles_have_exact_flags_and_no_way_up(superuser: Engine) -> None:
     )
     with superuser.connect() as conn:
         assert [tuple(row) for row in conn.execute(query)] == [
-            ("app_maintenance", *[False] * 6),
+            ("app_maintenance", True, *[False] * 5),
             ("app_owner", True, *[False] * 5),
         ]
-        assert conn.execute(grants).scalar_one() == 0
+        assert conn.execute(grants).scalar_one() == 0  # 0014 se pehle kuch nahi
+    monkeypatch.setenv("APP_MAINTENANCE_PASSWORD", "")
+    provision(bootstrap_settings())
+    with superuser.connect() as conn:
+        assert [tuple(row) for row in conn.execute(query)][0] == (
+            "app_maintenance",
+            *[False] * 6,
+        )
 
 
 @pytest.mark.parametrize(
@@ -469,13 +481,20 @@ def test_partly_transferred_tables_stop_both_commands(superuser: Engine) -> None
             "",
         ),
         (
-            "ALTER ROLE app_maintenance LOGIN",
-            "ALTER ROLE app_maintenance NOLOGIN",
+            "ALTER ROLE app_maintenance CREATEDB",
+            "ALTER ROLE app_maintenance NOCREATEDB",
             "maintenance",
         ),
         (
-            "GRANT SELECT ON audit_events TO app_maintenance",
-            "REVOKE SELECT ON audit_events FROM app_maintenance",
+            "GRANT app_maintenance TO app_runtime",
+            "REVOKE app_maintenance FROM app_runtime",
+            "maintenance",
+        ),
+        # Grants (0014) theek hain; kisi object ka owner hona nahi.
+        (
+            "CREATE TABLE maint_owned (n int); "
+            "ALTER TABLE maint_owned OWNER TO app_maintenance",
+            "DROP TABLE maint_owned",
             "maintenance",
         ),
     ],

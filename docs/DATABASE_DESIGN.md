@@ -711,7 +711,7 @@ CREATE TRIGGER consent_records_immutable
   FOR EACH ROW EXECUTE FUNCTION forbid_mutation();
 ```
 
-- audit_events is partitioned by month. Expired partitions are detached and dropped by app_maintenance, which is not a row DELETE.
+- Design: audit_events is partitioned by month and expired partitions are dropped by app_maintenance. As built (section 29): no partitions yet; app_maintenance deletes expired rows under the table's own trigger.
 - Because of partitioning, the primary key of audit_events includes created_at.
 - consent_records has no automatic purge. A tenant offboarding purge is a separate, audited maintenance procedure to be designed in Phase 1, after the legal retention question below is answered.
 
@@ -811,7 +811,7 @@ The first version of `audit_events` is a simple table without partitions.
 - `app_runtime` can only INSERT. It cannot SELECT, UPDATE, DELETE or TRUNCATE. A trigger also blocks UPDATE, DELETE and TRUNCATE for the owner role.
 - `actor_type` also allows `platform_admin`, used while the temporary admin token exists.
 - Only successful `POST /tenants` calls are audited so far. Denied and failed calls need a platform-level audit path and are not built yet.
-- The 365-day purge is not built. It must be a separate, audited maintenance procedure, because the trigger blocks every row delete.
+- The 365-day purge is built in migration 0014 (section 29). The trigger still blocks every delete except the purge's own.
 
 ## 21. Row-Level Security on tenants as built (migration 0006)
 
@@ -878,10 +878,10 @@ Migration 0010 replaced the platform admin flag described here, see section 25.
 
 | | app_user | app_owner | app_maintenance |
 |---|---|---|---|
-| Login | yes | yes | no |
+| Login | yes | yes | only while `APP_MAINTENANCE_PASSWORD` is set (0014, section 29) |
 | Superuser, BYPASSRLS, CREATEROLE, CREATEDB, REPLICATION | yes | no | no |
 | Owns | the database, plus objects nobody moved | 10 tables, 2 sequences, 20 indexes, 4 functions | nothing |
-| Schema `public` | all | USAGE, CREATE | nothing |
+| Schema `public` | all | USAGE, CREATE | nothing beyond PUBLIC (USAGE); table grants from 0014 |
 
 - `app_user` is the bootstrap superuser. PostgreSQL 16 does not let it lose that attribute, so it stays, and only `db-bootstrap` uses it.
 - 0001 to 0012 run as superuser: they create roles, and 0009 writes rows that forced RLS would refuse for `app_owner`. Everything later runs as `app_owner`.
@@ -916,6 +916,19 @@ Not included: planner statistics settings on columns, which hold numbers and no 
 - All five retention columns must be greater than zero.
 - `app_platform` can also INSERT `tenant_id` on `tenant_settings`, so every other value is the default, and UPDATE `status` on `tenants`. Policy `platform_change_status` allows only `active` and `suspended` and hides deleted tenants from updates.
 - `app_runtime` lost INSERT on `tenant_settings` and can UPDATE only the columns the API changes.
-- Closed settings: a tenant administrator who could shorten `retention_audit_days` could have the record of their own actions removed early, once the purge exists. `voice_recording_enabled` waits for approval (section 14).
+- Closed settings: a tenant administrator who could shorten `retention_audit_days` could have the record of their own actions removed early; the purge (0014) also never goes below 365 days. `voice_recording_enabled` waits for approval (section 14).
 - Marking a tenant as deleted has no endpoint. Offboarding needs its own design.
 - Going back to 0012 keeps the added rows.
+
+## 29. Audit purge as built (migration 0014)
+
+Decisions (owner, 2026-12-29): hard minimum 365 days, `retention_audit_days` can only lengthen it; `security_events` is kept for now; orphan rows (no tenant row) are left alone; a manual one-off Compose job, no scheduler; the purge record stays in PostgreSQL plus JSON logs.
+
+- `forbid_audit_mutation()` now lets a DELETE through only when all three hold: `current_user` is `app_maintenance`, the transaction set `app.audit_purge = on`, and the row is older than `greatest(retention_audit_days, 365)` days for its tenant. The function reads `tenant_settings` as the caller (no SECURITY DEFINER), so without `app.tenant_id` RLS returns no settings row and the delete is refused. UPDATE and TRUNCATE stay blocked for everyone, the superuser included.
+- `app_maintenance` rights: SELECT `id`, `status` on `tenants`; SELECT `tenant_id`, `retention_audit_days` on `tenant_settings`; SELECT `id`, `tenant_id`, `created_at` and DELETE on `audit_events`; INSERT of the same nine columns `app_runtime` may insert. Policy `maintenance_reads_tenants` lets it list tenants; on the other two tables `tenant_isolation` applies, so it works one tenant per transaction. It owns nothing and has no memberships; `db-bootstrap` checks that.
+- Login: 0012 created the role NOLOGIN. `db-bootstrap` sets LOGIN with `APP_MAINTENANCE_PASSWORD`, or NOLOGIN and no password when the variable is empty. Only `db-bootstrap` and `audit-purge` receive the variable.
+- The job (`app/database/purge_audit.py`): per tenant one transaction with `lock_timeout 5s` and `statement_timeout 60s`, deletes in batches of 5000 by `id`, then inserts the purge record with `request_id` = run id. A tenant without a settings row is skipped. Dry run is the default. Failures write a `failure` record in a new transaction with the error type only.
+- The purge record is younger than the floor, so the same run and later runs cannot delete it until it expires itself.
+- Downgrade revokes everything, drops the policy and restores the 0005 function body, so `alembic downgrade 0012` gives the 0012 fingerprint exactly.
+- Limit: roles are server-wide and 0012 checks that `app_maintenance` has no login and no rights anywhere. Once 0014 is applied in one database, 0012 cannot run on another database of the same server until the role is made NOLOGIN and its grants revoked. Tests park the role under another name while they build a second database.
+- Not built: retention for `security_events`, a scheduler, a copy of the purge record outside the database, partitioning.

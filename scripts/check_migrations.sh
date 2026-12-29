@@ -192,9 +192,24 @@ q "delete from tenant_settings where tenant_id = (select id from tenants where s
 python -m app.database.migrate
 expect "0013 gives every tenant exactly one settings row" \
   "$(q "select (select count(*) from tenants) || ',' || (select count(*) from tenant_settings)")" "2,2"
+# 0014: app_maintenance sirf trigger ke raaste DELETE kar sakta hai, aur kuch nahi.
+expect "0014: app_maintenance has DELETE and INSERT on audit_events, no UPDATE or TRUNCATE" \
+  "$(q "select has_table_privilege('app_maintenance','audit_events','DELETE')::text || ',' || has_any_column_privilege('app_maintenance','audit_events','INSERT')::text || ',' || has_table_privilege('app_maintenance','audit_events','UPDATE,TRUNCATE')::text")" \
+  "true,true,false"
+expect "0014: app_maintenance owns nothing and has no memberships" \
+  "$(q "select (select count(*) from pg_shdepend where refobjid = 'app_maintenance'::regrole and deptype = 'o') || ',' || (select count(*) from pg_auth_members where 'app_maintenance'::regrole in (member, roleid))")" "0,0"
+expect "0014: nobody else gained rights on audit_events" \
+  "$(q "select string_agg(grantee::regrole::text || ':' || privilege_type, ' ' order by 1) from pg_class c, aclexplode(c.relacl) a where c.relname = 'audit_events' and a.grantee <> 'app_owner'::regrole and a.privilege_type <> 'INSERT'")" \
+  "app_maintenance:DELETE"
+if q "set app.audit_purge = on; delete from audit_events" >/dev/null 2>&1; then
+  echo "FAIL: superuser deleted audit rows" >&2; exit 1
+fi
+echo "ok: 0014: the superuser still cannot delete audit rows"
 python -m alembic downgrade 0012
 expect "after going back the database code equals 0012" \
   "$(python -m app.database.fingerprint | diff - app/database/fingerprint_0012.txt)" ""
+expect "after going back app_maintenance has no rights left" \
+  "$(q "select count(*) from pg_shdepend where refobjid = 'app_maintenance'::regrole")" "0"
 python -m app.database.migrate
 
 # Agle tests ke liye khaali database.

@@ -14,7 +14,15 @@ REDACTED = "[REDACTED]"
 # Itne chhote secret ko literal replace karne se normal text bigad jata hai.
 MIN_SECRET_LENGTH = 4
 # LogRecord ke extra fields jo JSON me jaate hain (aur kuch nahi).
-EXTRA_FIELDS = ("method", "path", "status", "duration_ms")
+EXTRA_FIELDS = (
+    "method",
+    "path",
+    "status",
+    "duration_ms",
+    "run_id",
+    "tenant_id",
+    "deleted",
+)
 
 _KEY_VALUE = re.compile(
     r"(?i)\b(password|passwd|secret|token|api[_-]?key|authorization|x-admin-token)"
