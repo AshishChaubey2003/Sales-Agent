@@ -34,4 +34,12 @@ for status in suspended active; do
   expect "PATCH /tenants/<slug> sets $status" \
     "$(code -X PATCH -H "$hdr_json" -H "X-Admin-Token: $PLATFORM_ADMIN_TOKEN" -d "{\"status\":\"$status\"}" "$BASE/tenants/$slug")" 200
 done
+# P3-1: business endpoints stack me lage hue hain aur bina token ke kuch nahi dete.
+for path in business-profile business-hours business-hours/status products services catalog; do
+  expect "GET /tenants/<id>/$path without a token is rejected" \
+    "$(code "$BASE/tenants/00000000-0000-0000-0000-000000000000/$path")" 401
+done
+expect "products have no DELETE route" \
+  "$(code -X DELETE "$BASE/tenants/00000000-0000-0000-0000-000000000000/products/00000000-0000-0000-0000-000000000000")" 405
+
 echo "compose smoke test passed"

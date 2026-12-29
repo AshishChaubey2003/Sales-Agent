@@ -66,7 +66,15 @@ Open security items:
 
 ## Business data (P3-1, decision: owner, 2026-12-29)
 
-Prices, stock and hours are structured data in PostgreSQL (DATABASE_DESIGN.md sections 4 and 30), queried with SQL and never retrieved through RAG. Migration 0015 adds the five tables with forced RLS, composite tenant-aware foreign keys and an exclusion constraint against overlapping prices; `app_runtime` can read, insert and update listed columns, never delete. The permissions `business.read`, `catalog.manage`, `business_hours.manage` and `business_profile.manage` exist; the endpoints and the read model for the sales brain follow in the next PRs. When the agent reads this data, it will do so through read-only query functions in the API process, under the tenant context, so a model answer can never widen what the tenant may see.
+Prices, stock and hours are structured data in PostgreSQL (DATABASE_DESIGN.md sections 4 and 30), queried with SQL and never retrieved through RAG. Migration 0015 adds the five tables with forced RLS, composite tenant-aware foreign keys and an exclusion constraint against overlapping prices; `app_runtime` can read, insert and update listed columns, never delete.
+
+The endpoints (`app/api/business_profile.py`, `business_hours.py`, `products.py`, `services.py`, `prices.py`, `catalog.py`) sit on the existing `require_permission` path, so every call needs a token, an active membership and the permission; the session they use already carries the tenant, so RLS applies to every statement. Writes and their audit rows share one transaction.
+
+The read model is `app/business/queries.py`: `effective_price`, `is_open_now`, `catalog` and `business_hours`. The API uses it today and the LangGraph tools will use the same functions, so the agent reads the same authoritative rows under the same tenant context. It holds SELECT statements only.
+
+- The model never supplies a price, a stock level or an opening time: those come from these queries. When a row is missing the result says so (`price: null`, `reason: "profile_missing"`), so an answer can say "I don't have that" instead of inventing it.
+- Product and service text is tenant-written data. It is carried through as data and never read as instructions, in line with the prompt-injection rule above.
+- Opening hours are judged in the tenant's own IANA zone, so summer time needs no special case. Overnight hours and split shifts are not possible yet (one window per weekday, migration 0015).
 
 ## Rate limiting (decision: owner, 2026-12-29)
 
