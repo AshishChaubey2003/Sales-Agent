@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P4 R3: migration 0016 and encryption foundation)
+- Migration 0016: eight tenant-scoped P4 tables (`conversations`, `messages`, `conversation_summaries`, `consent_records`, `idempotency_keys`, `leads`, `lead_events`, `handoff_events`) with forced RLS, `tenant_isolation` policies, composite tenant FKs `ON DELETE RESTRICT`, append-only triggers with maintenance-only purge doors, write-once lead PII, and a one-directional consent→lead foreign key
+- Five P4 permissions (`sales_brain.chat`, `conversations.read`, `conversations.read_all`, `leads.capture`, `leads.manage`) seeded owner 5 / admin 5 / agent 3, with an exact-set refusal check; downgrade removes exactly `5:13`
+- `app/crypto`: AES-256-GCM field encryption with tenant/table/column/row AAD, per-tenant HKDF blind indexes and request HMACs, a key-file provider (owner-only permissions, no plaintext fallback), and `python -m app.crypto.check_keys [--verify]` for key census and restore verification
+- `DATA_KEYS_FILE` setting and `GET /health/keys`; `compose.brain.yaml` overlay for the read-only key mount
+- Schema integration and crypto test suites, and a regression test for the existing GUC/RLS boundary
+
 ### Added (Part 1: foundation)
 - Git repository with `.gitignore`, `.dockerignore` and `.env.example`
 - Minimal FastAPI app with `GET /health` and a pytest test
