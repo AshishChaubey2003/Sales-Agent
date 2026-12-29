@@ -33,7 +33,7 @@ expect "app_runtime is NOSUPERUSER/NOBYPASSRLS" \
   "$(q "select rolsuper::text||','||rolbypassrls::text from pg_roles where rolname='app_runtime'")" \
   "false,false"
 
-for t in tenants tenant_settings; do
+for t in tenants tenant_settings roles memberships role_permissions; do
   expect "$t has forced RLS" \
     "$(q "select relrowsecurity::text||','||relforcerowsecurity::text from pg_class where relname='$t'")" \
     "true,true"

@@ -820,3 +820,12 @@ The first version of `audit_events` is a simple table without partitions.
 - Policy `platform_admin_access` (all commands): rows are visible and writable only when `app.platform_admin` is `on` for the transaction. `POST /tenants` and `GET /tenants/{slug}` set it with `set_platform_admin`.
 - With neither setting, the runtime role sees no tenant rows. Any other flag value (for example `yes`) grants nothing.
 - Limit: the runtime role can set `app.platform_admin` itself. This protects against forgotten filters in application code. It does not protect against SQL injection or a compromised API process. Plan: replace it with a Keycloak-based platform role or a separate database role.
+
+## 22. Identity tables as built (migration 0007)
+
+- `users`, `roles`, `permissions`, `role_permissions`, `memberships` exist. Email columns on `users` are nullable and unused until field encryption exists. No plaintext email is stored.
+- `roles`, `memberships` and `role_permissions` have forced RLS. A tenant sees only its own rows. Rows of system roles (null tenant) are not visible to `app_runtime`, as section 11 describes.
+- `app_runtime` has SELECT only on `roles`, `memberships`, `permissions` and `role_permissions`, and no privilege on `users`. Write grants will come with the APIs that need them.
+- A trigger refuses a membership whose role belongs to another tenant, and another trigger keeps `roles.tenant_id` unchangeable.
+- Seeded permission codes (an initial list, not yet granted to any role): `tenant.read`, `tenant_settings.read`, `tenant_settings.update`, `members.read`, `members.manage`, `leads.read`.
+- Open for P2-6: sections 3 and 11 describe system roles as shared templates that only platform roles can see. Permission checks for a member holding a system role need a decided read path.

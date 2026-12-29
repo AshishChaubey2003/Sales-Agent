@@ -123,3 +123,17 @@ def test_tenants_table_gets_row_level_security(
     assert "CREATE POLICY platform_admin_access ON tenants FOR ALL" in sql
     assert "app.platform_admin" in sql
     assert "GRANT" not in sql
+
+
+def test_identity_tables_have_forced_rls_and_read_only_grants(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0006:0007", sql=True)
+    sql = capsys.readouterr().out
+    for table in ("roles", "memberships", "role_permissions"):
+        assert f"ALTER TABLE {table} FORCE ROW LEVEL SECURITY" in sql
+        assert f"CREATE POLICY tenant_isolation ON {table}" in sql
+    grants = [line for line in sql.splitlines() if line.startswith("GRANT")]
+    assert grants
+    assert all(line.startswith("GRANT SELECT ON ") for line in grants)
+    assert not any(" users " in line for line in grants)
