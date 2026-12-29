@@ -30,6 +30,7 @@ jobs:
       APP_PLATFORM_PASSWORD: ci-platform-password
       APP_OWNER_PASSWORD: ci-schema-owner-password
       INTEGRATION_DB: "1"
+      INTEGRATION_REDIS: "1"
     services:
       postgres:
         image: postgres:16-alpine
@@ -41,6 +42,15 @@ jobs:
           - 5432:5432
         options: >-
           --health-cmd "pg_isready -U app_user -d voice_sales_agent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -190,6 +200,9 @@ jobs:
             exit 1
           fi
           echo "ok: one security event with the denied permission"
+
+      - name: Rate limits, Retry-After and Redis outage
+        run: bash scripts/rate_limit_smoke.sh
 
       # Aakhir me, kyunki ye database ko 0011 par le jaakar wapas laata hai.
       - name: Backup, restore and owner rollback on the Compose stack

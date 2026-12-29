@@ -24,6 +24,14 @@ services:
       KEYCLOAK_AUDIENCE: sales-agent-api
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+      # Har minute ki hadd (dekho README "Rate limits").
+      RATE_LIMIT_ADMIN_FAILURES: ${RATE_LIMIT_ADMIN_FAILURES:-5}
+      RATE_LIMIT_LOGIN_FAILURES: ${RATE_LIMIT_LOGIN_FAILURES:-30}
+      RATE_LIMIT_USER_REQUESTS: ${RATE_LIMIT_USER_REQUESTS:-120}
+      RATE_LIMIT_USER_DENIALS: ${RATE_LIMIT_USER_DENIALS:-20}
+      # Kis proxy ke X-Forwarded-For par bharosa hai (Uvicorn padhta hai). Khaali =
+      # kisi par nahi. Sirf apne load balancer ka IP ya network likho, "*" kabhi nahi.
+      FORWARDED_ALLOW_IPS: ${TRUSTED_PROXY_IPS:-}
     depends_on:
       postgres:
         condition: service_healthy

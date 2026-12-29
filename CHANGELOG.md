@@ -38,4 +38,5 @@ All notable changes to this project are recorded here.
 - Migration 0012: `app_owner`, not a superuser, owns the schema and runs later migrations; `app_maintenance` is reserved. New `db-bootstrap` service, `APP_OWNER_PASSWORD`, a migration guard and a checked rollback
 - Migration 0013: every tenant has a settings row, positive retention days, narrower rights on `tenant_settings`
 - `GET /tenants`, `PATCH /tenants/{slug}` and `PATCH /tenants/{tenant_id}/settings`
+- Rate limits in Redis for wrong admin and login tokens, user requests and denied requests; `GET /health/redis`; `TRUSTED_PROXY_IPS`
 - `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`

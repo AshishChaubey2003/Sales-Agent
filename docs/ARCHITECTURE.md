@@ -26,7 +26,7 @@ A modular monolith: one codebase, one PostgreSQL and three processes (API, voice
    LLM, STT, TTS, embeddings, calendar: only through adapters
 ```
 
-Built today: the API process (health and tenants endpoints), PostgreSQL with RLS, and a Redis container that the API does not use yet.
+Built today: the API process (health and tenants endpoints), PostgreSQL with RLS, and Redis for rate limiting only.
 
 ## Trust boundaries
 
@@ -61,7 +61,24 @@ Open security items:
 - An issued token stays valid until it expires (300 seconds), even after logout or after the account is disabled in Keycloak. Tenant access can be cut at once by suspending the membership. `GET /auth/me` reads no database and still answers until expiry. There is no platform-wide disabled flag on `users`.
 - `app_owner` can still tamper with audit data through schema changes: it can disable triggers, lift forced RLS or truncate tables. Accepted by the owner on 2026-12-29. Only a copy of the audit log outside this database would solve it.
 - `X-Admin-Token` is still in use. Removing it is a separate item and needs a Keycloak platform-admin login first.
-- Authenticated 403 denials are stored in `security_events`. 401 failures are only logged. Nothing limits how many denials a logged-in user can cause until rate limiting exists.
+- Authenticated 403 denials are stored in `security_events`. 401 failures are only logged. After 20 denials in a minute a user gets 429 and no more rows are stored.
+
+## Rate limiting (decision: owner, 2026-12-29)
+
+`app/cache/rate_limit.py` counts in Redis with one Lua script, so a count is atomic across workers. Limits are listed in the README.
+
+- Redis down: platform admin endpoints close (503), user endpoints continue without limits. After a failure the API waits 2 seconds before it asks Redis again, so a hanging Redis does not hold every request.
+- The client address comes from the connection. Uvicorn replaces it with `X-Forwarded-For` only when the connection comes from `FORWARDED_ALLOW_IPS` (Compose: `TRUSTED_PROXY_IPS`), which is empty by default. Uvicorn's own default trusts localhost.
+- IPv6 clients are counted per /64 network.
+
+Known limits:
+
+- The window is fixed, so up to twice the limit can pass around the change of a minute.
+- While Redis is down, user endpoints have no limits, and denials are stored without a cap.
+- Someone who shares an IP with an attacker can be kept off the admin endpoints.
+- On Docker Desktop, clients can appear with one gateway address and then share the IP limits.
+- The hashes are not anonymous: anyone who can read Redis can test a guessed IP address or user ID.
+- Redis has no password or TLS. It is reachable only inside the Compose network. Production needs both.
 
 ## Data flows (none of these is built)
 
@@ -83,7 +100,7 @@ Open security items:
 | Fully compromised API process acts as platform admin | A separate admin service | Not built |
 | Secrets appear in logs | Redaction, no query strings in access logs | Built |
 | Audit history is altered | Append-only table with triggers | Built |
-| Login guessing and request floods | MFA for owners and admins, rate limiting | Not built |
+| Login guessing and request floods | Rate limiting per IP and per user | Built. The API does not check MFA. Large floods need a control in front of the API |
 | Instructions hidden in documents or chat | Model proposes, backend authorizes | Not built |
 
 ## Rules that do not change

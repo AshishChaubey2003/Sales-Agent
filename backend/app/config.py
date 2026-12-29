@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repo root par rakhi .env file (backend/app/config.py se do level upar).
@@ -39,6 +39,13 @@ class Settings(BaseSettings):
 
     redis_host: str = "localhost"
     redis_port: int = 6379
+
+    # Har minute ki hadd. Pehli do IP address par, baaki do user par.
+    # 0 se hadd "band" nahi hoti: galti se suraksha hatne ke bajay API ruk jaye.
+    rate_limit_admin_failures: int = Field(default=5, ge=1)
+    rate_limit_login_failures: int = Field(default=30, ge=1)
+    rate_limit_user_requests: int = Field(default=120, ge=1)
+    rate_limit_user_denials: int = Field(default=20, ge=1)
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
 

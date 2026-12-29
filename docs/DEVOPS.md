@@ -11,7 +11,7 @@ Decisions and workflow for the Part 1 foundation.
 | Docker image | Single-stage `python:3.11-slim` | No compiled dependencies yet, so multi-stage adds complexity without benefit. Revisit when heavy libraries arrive |
 | Image contents | Runtime lock only | Dev tools (Ruff, Pytest) stay out of the image |
 | Container user | Non-root (uid 10001) | Limits damage if the app is compromised |
-| Compose | api, postgres, redis | Postgres and Redis are prepared for later phases |
+| Compose | api, postgres, redis | Postgres holds the data, Redis holds the rate limit counters |
 | Host ports | Only the API is published (default 8001) | Database and cache are not reachable from outside Docker |
 | CI | GitHub Actions, `contents: read` only | Least privilege, no deploy, no registry push |
 
@@ -130,4 +130,5 @@ Note: rulesets on private repositories may depend on your GitHub plan. If the op
 - No credentials in Dockerfile, Compose or workflow files.
 - API container: non-root user, `cap_drop: ALL`, `no-new-privileges`.
 - Postgres and Redis not published on the host.
+- `TRUSTED_PROXY_IPS` is empty unless the API runs behind a proxy, and never `*`.
 - Dependencies pinned and audited with pip-audit in CI.
