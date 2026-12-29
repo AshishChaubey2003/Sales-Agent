@@ -87,7 +87,7 @@ Merged as PR #34 (merge commit cb81b75, feature commit d50e3e9, 5 files) on 2026
 | Cross-tenant role refused, roles.tenant_id unchangeable | VERIFIED | triggers in migration 0007, covered by integration tests |
 | Schema lint: every table with tenant_id has forced RLS and a policy | VERIFIED | catalog query test |
 | Permission codes seeded | INFO | six initial codes, not granted to any role; the list can change in a later migration |
-| Read path for system roles | NOT STARTED | tenants cannot see null-tenant roles; needs a decision before RBAC (P2-6) |
+| Read path for system roles | VERIFIED | option A decided by the owner; migration 0008 (P2-6) |
 | Tests and quality gates | VERIFIED (local) | pytest 124 passed, coverage 96.76 percent (floor 95), Ruff, Pyright and Bandit clean |
 
 ## P2-4: Keycloak in local Compose
@@ -102,7 +102,7 @@ Merged as PR #39 (merge commit 1975649, feature commits 9a30b9b and 17cfb10) on 
 | Gitleaks ignore for the JDBC address | INFO | .gitleaksignore holds two fingerprints tied to commit 9a30b9b |
 | Changing a password in .env after the first start | INFO | existing database and admin passwords do not change; hit locally and fixed without deleting volumes |
 | Giving `mfa-required` to owners and administrators | NOT STARTED | manual; Keycloak does not know the PostgreSQL memberships |
-| MFA evidence (acr or amr) checked by the API | NOT STARTED | test tokens had no amr claim; P2-5 does not check it, open for P2-6 |
+| MFA evidence (acr or amr) checked by the API | NOT STARTED | test tokens had no amr claim; not checked in P2-5 or P2-6 (out of scope by the owner's decision); needs its own decision |
 | Production mode (TLS, secret management) | NOT STARTED | local development only |
 
 ## P2-5: Keycloak access token validation
@@ -118,8 +118,25 @@ Roadmap change approved by the owner on 2026-12-29: P2-5 covers token validation
 | `require_user` dependency and `GET /auth/me` | VERIFIED | unit tests |
 | Real Keycloak token accepted, changed signature and missing token rejected | VERIFIED | scripts/auth_smoke.py in the Compose integration test; also run in a sandbox against Keycloak 26.8.4 |
 | Tests and quality gates | VERIFIED (local) | pytest 159 passed, coverage 97.64 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
-| Mapping `(issuer, subject)` to `users` | NOT STARTED | moved to P2-6 |
+| Mapping `(issuer, subject)` to `users` | VERIFIED | done in P2-6 (PR #44) |
 | Token revocation before expiry | INFO | not built; an access token works until it expires (300 seconds) |
+
+## P2-6: authorization by membership and permission
+
+Merged as PR #44 (merge commit 8eeacb6, feature commit c67cf2c, 13 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on c67cf2c (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52466771590) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52467066049).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Migration 0008: runtime role reads system roles, no write access | VERIFIED | tests/test_authorization_integration.py as `app_runtime`; scripts/check_migrations.sh up, down, up |
+| System roles stay protected even if a write grant is added later | VERIFIED | integration test; it fails when the 0007 write policy is restored |
+| `require_permission`: user, active tenant, active membership, role, permission | VERIFIED | integration tests: unknown user, invited and suspended membership, suspended tenant, other tenant, unknown tenant, missing permission |
+| Tenant context does not leak through a pooled connection | VERIFIED | integration test with a pool of one connection |
+| `GET /tenants/{tenant_id}/settings` | VERIFIED | 200, 403 and 404 in integration tests; 401 and 403 also in the Compose integration test, the 403 with a real Keycloak token |
+| Allowed request (200) with a real Keycloak token | NOT STARTED | the 200 case is tested with the user set by the test, not by a Keycloak token |
+| Tests and quality gates | VERIFIED (local) | pytest 188 passed, coverage 97.85 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
+| System roles and their permissions | NOT STARTED | none seeded; needs a product decision |
+| Member management API | NOT STARTED | memberships can only be created by the owner role |
+| Denied requests in `audit_events` | NOT STARTED | denials are only logged |
 
 ## P0-1 and P0-2: documentation
 
@@ -151,7 +168,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
-| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation done (P2-5); RBAC not started (P2-6); the platform admin token is a temporary stand-in |
+| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation done (P2-5); membership and permission checks done (P2-6); no system roles or member management yet; the platform admin token is a temporary stand-in |
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
 | Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |
 | DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |
