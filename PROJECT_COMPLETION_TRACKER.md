@@ -212,23 +212,24 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 | `PATCH /tenants/{tenant_id}/settings`, audited with old and new value | VERIFIED | integration tests with owner, admin and agent |
 | `retention_audit_days` and `voice_recording_enabled` closed in API and database | VERIFIED | integration tests |
 | Tests and quality gates | VERIFIED (local) | pytest 403 passed, coverage 97.11 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
-| Migration 0013 on the owner's Windows machine | NOT STARTED | needs separate approval |
+| Migration 0013 on the owner's Windows machine | VERIFIED | approved by the owner; backup `before-0013.dump` taken first; terminal output on 2026-12-29: `alembic_version` is 0013, API healthy |
 | Marking a tenant as deleted | NOT STARTED | needs an offboarding design |
 
 ## P2-11: rate limiting
 
-In review, not merged. Limits and Redis failure rule approved by the owner on 2026-12-29. No migration.
+Merged as PR #57 (merge commit f13963e, feature commit c124f51, 27 files) on 2026-12-29. Limits and Redis failure rule approved by the owner on 2026-12-29. No migration. GitHub CI, read through the GitHub API: all four jobs passed on c124f51 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52488901463) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52489649640).
 
 | Item | Status | Evidence |
 |---|---|---|
-| Four limits: admin 5 and login 30 per IP, requests 120 and denials 20 per user | IN PROGRESS | tests/test_rate_limit_integration.py on real Redis |
-| Atomic count shared by workers | IN PROGRESS | tests with 20 threads and with 4 processes; 4 Uvicorn workers checked by hand |
-| 429 with an accurate `Retry-After` | IN PROGRESS | integration tests; scripts/rate_limit_smoke.sh |
-| Redis down: admin 503, users continue | IN PROGRESS | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh stops Redis |
-| No token, user ID or IP address in Redis | IN PROGRESS | integration test reads back every new key and value |
-| `X-Forwarded-For` ignored unless the proxy is trusted | IN PROGRESS | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh |
-| `GET /health/redis` | IN PROGRESS | healthy and unhealthy tests |
-| On the owner's Windows machine | NOT STARTED | needs an image rebuild and API restart, no migration |
+| Four limits: admin 5 and login 30 per IP, requests 120 and denials 20 per user | VERIFIED | tests/test_rate_limit_integration.py on real Redis, locally and in CI |
+| Atomic count shared by workers | VERIFIED | tests with 20 threads and with 4 processes; 4 Uvicorn workers checked by hand |
+| 429 with an accurate `Retry-After` | VERIFIED | integration tests; scripts/rate_limit_smoke.sh |
+| Redis down: admin 503, users continue | VERIFIED | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh stopped and restarted Redis in the Compose job |
+| No token, user ID or IP address in Redis | VERIFIED | integration test reads back every new key and value |
+| `X-Forwarded-For` ignored unless the proxy is trusted | VERIFIED | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh |
+| `GET /health/redis` | VERIFIED | healthy and unhealthy tests |
+| Tests and quality gates | VERIFIED | pytest 450 passed, coverage 97.43 percent (floor 95) in CI; Ruff, Pyright, Bandit, pip-audit, Gitleaks and Trivy clean |
+| On the owner's Windows machine | VERIFIED | terminal output on 2026-12-29: image rebuilt, API healthy, `GET /health/redis` 200, six wrong admin tokens answered 401 401 401 401 401 429 |
 | Storing 401 failures in the database | NOT STARTED | separate task |
 | Redis password and TLS in production | NOT STARTED | part of the production setup |
 
@@ -258,7 +259,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | Same RLS tests in CI with a Postgres service | VERIFIED | Backend CI Pytest after PR #26: 60 passed, none skipped (39 normal plus 21 integration tests on the Postgres service), coverage 97 percent |
 | Tenants API (POST /tenants, GET /tenants/slug) with platform admin token | VERIFIED | 6 unit tests (503 without token, 401 wrong token, 201, 409, 422, 404); on the real stack a created tenant was read back with 200; PR #21 (73706ae) |
 | 401 and 409 on the real stack | VERIFIED | API server log on the real stack after migration 0006 showed 401, 201, 409, 200 and 404 for the five calls |
-| Redis used by the API (health check) | IN PROGRESS | P2-11 |
+| Redis used by the API (health check) | VERIFIED | P2-11 (PR #57): rate limit counters and `GET /health/redis` |
 | GET /tenants (list) | VERIFIED | P2-10 (PR #55) |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
