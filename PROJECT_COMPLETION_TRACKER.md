@@ -31,6 +31,21 @@ Every VERIFIED item lists its evidence.
 | Docs merged to main and CI green on main | VERIFIED | PR #1 merged (merge commit de20cc2); Backend CI run #4 on main succeeded in 21s; run #5 (commit 7f2e2a4) on main also succeeded |
 | Direct pushes to main are blocked | VERIFIED | Earlier direct pushes (7f2e2a4, d4da996) happened before the ruleset was enforced. After the fix, pushing to main was rejected with GH013 |
 
+## P1-CI: CI hardening
+
+Merged as PR #28 (merge commit 41748ea) on 2026-12-29. Checks: https://github.com/AshishChaubey2003/Sales-Agent/pull/28/checks (final head 6b2b72f, all 4 jobs green).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Coverage floor 95 percent | VERIFIED | `fail_under = 95` in pyproject.toml; locally 96.79 percent passed and `--cov-fail-under=99` failed as expected; job "Lint, types, tests, audit" green in PR #28 |
+| Migrations up, down, up with security assertions | VERIFIED | scripts/check_migrations.sh checks one alembic head, app_runtime NOSUPERUSER/NOBYPASSRLS, forced RLS on tenants and tenant_settings, runtime INSERT-only on audit_events; passed locally on PostgreSQL 16 and in CI |
+| Bandit, pinned and reproducible | VERIFIED | backend/requirements-security.txt (bandit 1.9.4, stevedore 5.10.0) installed with `-c requirements-dev.lock`; no findings locally and in CI |
+| Gitleaks secret scan | VERIFIED | gitleaks-action v3.0.0 pinned to e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e (SHA from git ls-remote); job "Secret scan (gitleaks)" green on full history |
+| Trivy image scan (HIGH and CRITICAL, fixable) | VERIFIED | trivy-action v0.36.0 pinned to ed142fd0673e97e23eac54620cfb913e5ce36c25. First run failed on jaraco.context 5.3.0 and wheel 0.45.1 (vendored in setuptools); fixed in 6b2b72f by removing setuptools and wheel from the runtime image; "Docker image build" green afterwards |
+| Docker Compose integration test | VERIFIED | job "Compose integration test" green: postgres and redis start, migrations as owner, runtime password set, API healthy, 7 smoke checks in scripts/compose_smoke.sh pass; throwaway masked secrets; cleanup uses `docker compose down` without -v |
+| Existing CI jobs and 60 tests preserved | VERIFIED | "Lint, types, tests, audit" and "Docker image build" required checks still green; pytest 60 passed locally |
+| New jobs added to required checks | NOT STARTED | owner action in ruleset protect-main: add "Secret scan (gitleaks)" and "Compose integration test" |
+
 ## Phase 1 and 2: backend foundation and tenant security
 
 | Item | Status | Evidence |
