@@ -16,7 +16,7 @@ def load_migration_settings() -> MigrationSettings:
 
 # alembic.ini ki logging settings load karo.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Abhi hamare paas models nahi hain, isliye autogenerate band hai.
 # Migrations hum haath se likhenge.

@@ -21,7 +21,9 @@ def require_platform_admin(
     if expected is None or len(expected.get_secret_value()) < MIN_TOKEN_LENGTH:
         # Token set hi nahi hai, to endpoint band rakho (fail closed).
         raise HTTPException(status_code=503, detail="Admin access is not configured")
+    # Bytes se compare: header me non-ASCII ho to compare_digest(str) TypeError
+    # deta hai aur 500 ban jata hai. Bytes me galat token sirf 401 deta hai.
     if x_admin_token is None or not secrets.compare_digest(
-        x_admin_token, expected.get_secret_value()
+        x_admin_token.encode("utf-8"), expected.get_secret_value().encode("utf-8")
     ):
         raise HTTPException(status_code=401, detail="Invalid admin token")

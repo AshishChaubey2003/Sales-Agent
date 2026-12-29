@@ -11,6 +11,7 @@ from app.api.admin_auth import require_platform_admin
 from app.database.audit import record_audit_event
 from app.database.dependencies import get_session
 from app.database.tenant_context import set_platform_admin, set_tenant
+from app.request_context import get_request_id
 
 router = APIRouter(
     prefix="/tenants",
@@ -58,6 +59,7 @@ def create_tenant(body: TenantCreate, session: SessionDep) -> TenantOut:
         action="tenant.create",
         resource_type="tenant",
         resource_id=str(row.id),
+        request_id=get_request_id(),
         detail={"slug": row.slug},
     )
     # Tenant aur audit ek hi transaction me. Audit fail to tenant bhi nahi banta.

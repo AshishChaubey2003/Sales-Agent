@@ -89,6 +89,16 @@ def test_create_tenant_writes_one_audit_event(client: TestClient) -> None:
     assert session.committed
 
 
+def test_audit_row_carries_the_response_request_id(client: TestClient) -> None:
+    session = RecordingSession()
+    use(session)
+    response = client.post("/tenants", json=BODY, headers=HEADERS)
+    audit = session.index_of("INSERT INTO audit_events")
+    request_id = session.params[audit]["request_id"]
+    assert request_id
+    assert request_id == response.headers["X-Request-ID"]
+
+
 def test_audit_detail_has_only_the_slug_and_no_secrets(client: TestClient) -> None:
     session = RecordingSession()
     use(session)
