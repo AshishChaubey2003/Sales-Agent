@@ -1,0 +1,5 @@
+# Security tooling for CI (Bandit). Exact pins; shared transitive deps
+# (PyYAML, rich, ...) are held to requirements-dev.lock via -c in CI:
+#   pip install -c requirements-dev.lock -r requirements-security.txt
+bandit==1.9.4
+stevedore==5.10.0
