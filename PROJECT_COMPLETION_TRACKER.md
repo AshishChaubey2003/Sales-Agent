@@ -184,16 +184,16 @@ Scope decided by the owner on 2026-12-29 (option A): authenticated 403 denials o
 
 ## P2-7b: non-superuser schema owner
 
-Implemented on branch `feature/P2-7b-owner-role`, not merged. CI runs, merge commit and final statuses are added after the merge. Local results come from a sandbox with PostgreSQL 16.16. Decisions D1 to D7 approved by the owner on 2026-12-29.
+Merged as PR #52 (merge commit e9be824, head commit 646de7d, 37 files) on 2026-12-29. GitHub CI, read through the GitHub API: the "Lint, types, tests, audit" job failed on the first two pushes (3d190d7: a long comment line; cbfd248: a newer pg_restore on the CI runner) and all four jobs passed on 646de7d (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52480760979) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52481837931). Decisions D1 to D7 approved by the owner on 2026-12-29.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Migration 0012: `app_owner` owns 10 tables and 4 functions; `app_maintenance` has nothing | IN PROGRESS | tests/test_owner_migrations_integration.py; scripts/check_migrations.sh compares rows, schema and grants |
-| Guard: superuser up to 0012, `app_owner` after it, whole path checked first | IN PROGRESS | tests for every bypass found on 2026-12-29 |
-| Fingerprint before Alembic runs as superuser | IN PROGRESS | tests/test_fingerprint_integration.py plants 39 kinds of change |
-| Rollback, repeated upgrade, backup and restore | IN PROGRESS | scripts/check_migrations.sh, scripts/owner_rollback_smoke.sh |
-| Separate `db-bootstrap` and `migrate`; API has neither password | IN PROGRESS | tests/test_compose_security.py and the Compose job |
-| Tests and quality gates | IN PROGRESS | pytest 363 passed, coverage 97.15 percent (floor 95) |
+| Migration 0012: `app_owner` owns 10 tables and 4 functions; `app_maintenance` has nothing | VERIFIED | tests/test_owner_migrations_integration.py; scripts/check_migrations.sh compares rows, schema and grants |
+| Guard: superuser up to 0012, `app_owner` after it, whole path checked first | VERIFIED | tests for every bypass found on 2026-12-29 |
+| Fingerprint before Alembic runs as superuser | VERIFIED | tests/test_fingerprint_integration.py plants 39 kinds of change |
+| Rollback, repeated upgrade, backup and restore | VERIFIED | scripts/check_migrations.sh; scripts/owner_rollback_smoke.sh on `postgres:16-alpine` in the Compose job |
+| Separate `db-bootstrap` and `migrate`; API has neither password | VERIFIED | tests/test_compose_security.py and the Compose job |
+| Tests and quality gates | VERIFIED | pytest 363 passed, coverage 97.15 percent (floor 95) in CI |
 | On the owner's Windows machine | NOT STARTED | needs separate approval, a backup and `APP_OWNER_PASSWORD` |
 | Audit data safe from `app_owner` | DEFERRED | accepted limit: it can disable triggers through schema changes |
 | Removing `X-Admin-Token` | NOT STARTED | separate item; needs a Keycloak platform-admin login |
