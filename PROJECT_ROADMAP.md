@@ -7,7 +7,7 @@ Statuses: NOT STARTED, IN PROGRESS, BLOCKED, VERIFIED, DEFERRED.
 | Part 1 | Repository, Docker, Compose, GitHub Actions CI, branch protection | VERIFIED |
 | Phase 0 | Requirements, architecture and database design. Open: consent legal retention, diagram render check | IN PROGRESS |
 | Phase 1 | Backend foundation: settings, SQLAlchemy, Alembic, health checks, tests | VERIFIED |
-| Phase 2 | Tenant and identity security: RLS, tenants API, audit, request IDs, identity tables, Keycloak, JWT, RBAC, rate limiting | IN PROGRESS (Keycloak, JWT and permission checks are built; system roles, member management, rate limiting and Redis use are not) |
+| Phase 2 | Tenant and identity security: RLS, tenants API, audit, request IDs, identity tables, Keycloak, JWT, RBAC, rate limiting | IN PROGRESS (Keycloak, JWT, permission checks and system roles are built; member management, rate limiting and Redis use are not) |
 | Phase 3 | Business data and knowledge base | NOT STARTED |
 | Phase 4 | RAG and grounded answers | NOT STARTED |
 | Phase 5 | Sales brain, tools and leads | NOT STARTED |

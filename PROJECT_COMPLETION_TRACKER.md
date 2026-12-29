@@ -134,9 +134,21 @@ Merged as PR #44 (merge commit 8eeacb6, feature commit c67cf2c, 13 files) on 202
 | `GET /tenants/{tenant_id}/settings` | VERIFIED | 200, 403 and 404 in integration tests; 401 and 403 also in the Compose integration test, the 403 with a real Keycloak token |
 | Allowed request (200) with a real Keycloak token | NOT STARTED | the 200 case is tested with the user set by the test, not by a Keycloak token |
 | Tests and quality gates | VERIFIED (local) | pytest 188 passed, coverage 97.85 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
-| System roles and their permissions | NOT STARTED | none seeded; needs a product decision |
+| System roles and their permissions | VERIFIED | migration 0009, next section |
 | Member management API | NOT STARTED | memberships can only be created by the owner role |
 | Denied requests in `audit_events` | NOT STARTED | denials are only logged |
+
+## P2-6 follow-up: system roles (migration 0009)
+
+Merged as PR #46 (merge commit 20d1d6d, feature commit 9a60721, 7 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on 9a60721 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52468165053) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52468401318).
+
+| Item | Status | Evidence |
+|---|---|---|
+| owner, admin and agent with exactly the approved permissions | VERIFIED | tests/test_system_roles_integration.py as `app_runtime`: every role against every permission |
+| `members.manage` only for owner | VERIFIED | same tests |
+| No role given to existing users, existing rows kept | VERIFIED | scripts/check_migrations.sh upgrades a database that already has rows |
+| Conflicting existing role stops the migration; rollback refused while a role is in use | VERIFIED | scripts/check_migrations.sh |
+| Tests and quality gates | VERIFIED (local) | pytest 214 passed, coverage 97.85 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
 
 ## P0-1 and P0-2: documentation
 
@@ -168,7 +180,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
-| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation done (P2-5); membership and permission checks done (P2-6); no system roles or member management yet; the platform admin token is a temporary stand-in |
+| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation done (P2-5); membership and permission checks done (P2-6); system roles seeded (0009); no member management yet; the platform admin token is a temporary stand-in |
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
 | Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |
 | DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |
