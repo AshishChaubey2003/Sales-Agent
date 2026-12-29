@@ -107,9 +107,9 @@ Merged as PR #34 (merge commit cb81b75, feature commit d50e3e9, 5 files) on 2026
 | Tenants API (POST /tenants, GET /tenants/slug) with platform admin token | VERIFIED | 6 unit tests (503 without token, 401 wrong token, 201, 409, 422, 404); on the real stack a created tenant was read back with 200; PR #21 (73706ae) |
 | 401 and 409 on the real stack | VERIFIED | API server log on the real stack after migration 0006 showed 401, 201, 409, 200 and 404 for the five calls |
 | Redis used by the API (health check) | NOT STARTED | the Redis container runs, the API does not use it yet |
-| GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
+| GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants has RLS since migration 0006 |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
-| Audit events (append-only) | NOT STARTED | |
+| Audit events (append-only) | VERIFIED | migration 0005; details in "Phase 2: audit events" below |
 | Keycloak, OIDC, JWT, RBAC | NOT STARTED | the platform admin token is a temporary stand-in |
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
 | Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |

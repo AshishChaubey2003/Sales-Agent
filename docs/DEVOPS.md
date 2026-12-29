@@ -53,7 +53,11 @@ After changing dependencies in `pyproject.toml`, regenerate the lock files (see 
 File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull requests to `main`, manual dispatch.
 
 - Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, migrations on a Postgres service container, Pytest with coverage (including the Row-Level Security integration tests), pip-audit.
-- Job `docker-build`: builds the image using the project Dockerfile. Nothing is pushed.
+- Job `docker-build`: builds the image using the project Dockerfile and scans it with Trivy. Nothing is pushed.
+- Job `secret-scan`: Gitleaks over the full history.
+- Job `compose-integration`: starts the stack, runs the `migrate` service and the smoke test.
+- The `quality` job also checks migrations up, down and up, enforces the coverage floor and runs Bandit.
+- The `secret-scan` and `compose-integration` jobs are not yet required checks in the `protect-main` ruleset.
 - A failing step fails the job and the check.
 
 ### Action pinning

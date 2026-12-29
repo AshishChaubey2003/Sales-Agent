@@ -1,6 +1,6 @@
 # Database Design
 
-Status: DRAFT for review (Phase 0, Part 2). Nothing in this document is implemented yet.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0007): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
