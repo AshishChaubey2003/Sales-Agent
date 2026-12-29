@@ -1,6 +1,6 @@
 # Database Design
 
-Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0007): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0008): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
@@ -692,7 +692,7 @@ CREATE POLICY tenant_isolation ON messages
 
 - The tenant context is set with set_config('app.tenant_id', value, true) at the start of each transaction, so it never leaks across pooled connections. If it is missing, no rows match (fail closed).
 - app_owner runs migrations only. app_runtime is not the owner, not a superuser and has no BYPASSRLS. app_maintenance is used for cross-tenant jobs and every run is audited.
-- Tables where tenant_id is nullable (roles, evaluation_runs, webhook_events before resolution) expose rows with a null tenant only to platform roles.
+- Tables where tenant_id is nullable (evaluation_runs, webhook_events before resolution) expose rows with a null tenant only to platform roles. Exception: system roles in `roles` are readable, not writable, by app_runtime (section 23).
 
 ## 12. Append-only tables
 
@@ -824,8 +824,15 @@ The first version of `audit_events` is a simple table without partitions.
 ## 22. Identity tables as built (migration 0007)
 
 - `users`, `roles`, `permissions`, `role_permissions`, `memberships` exist. Email columns on `users` are nullable and unused until field encryption exists. No plaintext email is stored.
-- `roles`, `memberships` and `role_permissions` have forced RLS. A tenant sees only its own rows. Rows of system roles (null tenant) are not visible to `app_runtime`, as section 11 describes.
-- `app_runtime` has SELECT only on `roles`, `memberships`, `permissions` and `role_permissions`, and no privilege on `users`. Write grants will come with the APIs that need them.
+- `roles`, `memberships` and `role_permissions` have forced RLS. A tenant sees only its own rows. Migration 0008 also made system roles (null tenant) readable, see section 23.
+- `app_runtime` has SELECT only on `roles`, `memberships`, `permissions` and `role_permissions`, and in 0007 no privilege on `users` (section 23 adds three columns). Write grants will come with the APIs that need them.
 - A trigger refuses a membership whose role belongs to another tenant, and another trigger keeps `roles.tenant_id` unchangeable.
 - Seeded permission codes (an initial list, not yet granted to any role): `tenant.read`, `tenant_settings.read`, `tenant_settings.update`, `members.read`, `members.manage`, `leads.read`.
-- Open for P2-6: sections 3 and 11 describe system roles as shared templates that only platform roles can see. Permission checks for a member holding a system role need a decided read path.
+
+## 23. System role reads and user lookup as built (migration 0008)
+
+- Decision (owner, 2026-12-29): `app_runtime` may read common system roles and their permissions, never change them.
+- Policy `system_roles_read` (SELECT only) on `roles` shows null-tenant rows when a tenant context is set. Without a context nothing is visible. The matching policy on `role_permissions` follows the visible roles.
+- `tenant_isolation` on `role_permissions` was narrowed to the tenant's own roles. The old expression followed role visibility and would have allowed writes to system roles once they became readable.
+- `app_runtime` can SELECT `id`, `issuer` and `subject` on `users`. The email columns stay unreadable.
+- No system roles are seeded. Which roles exist and what they grant is a product decision.

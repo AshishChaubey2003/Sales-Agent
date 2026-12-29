@@ -104,25 +104,34 @@ def data(owner_engine: Engine) -> Iterator[Data]:
             conn.execute(text(statement))
 
 
-def _rows(session: Session, sql: str) -> set[UUID]:
+def _rows(session: Session, sql: str) -> set[UUID | None]:
     return set(session.execute(text(sql)).scalars().all())
 
 
-SELECTS = (
-    "SELECT tenant_id FROM memberships",
+# None = system role. 0008 se runtime inhe padh sakta hai, dusre tenant ke nahi.
+OWN_OR_SYSTEM = (
     "SELECT tenant_id FROM roles",
     "SELECT r.tenant_id FROM role_permissions rp "
     "LEFT JOIN roles r ON r.id = rp.role_id",
 )
 
 
-@pytest.mark.parametrize("sql", SELECTS)
-def test_tenant_sees_only_its_own_rows(
+def test_tenant_sees_only_its_own_memberships(
+    runtime_engine: Engine, data: Data
+) -> None:
+    with Session(runtime_engine) as session:
+        set_tenant(session, data.tenant_a)
+        rows = _rows(session, "SELECT tenant_id FROM memberships")
+        assert rows == {data.tenant_a}
+
+
+@pytest.mark.parametrize("sql", OWN_OR_SYSTEM)
+def test_tenant_sees_its_own_and_system_roles(
     runtime_engine: Engine, data: Data, sql: str
 ) -> None:
     with Session(runtime_engine) as session:
         set_tenant(session, data.tenant_a)
-        assert _rows(session, sql) == {data.tenant_a}
+        assert _rows(session, sql) == {data.tenant_a, None}
 
 
 @pytest.mark.parametrize("table", ["memberships", "roles", "role_permissions"])

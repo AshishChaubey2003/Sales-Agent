@@ -31,3 +31,5 @@ All notable changes to this project are recorded here.
 - Keycloak 26.8.4 in local Compose (`auth` profile) with its own database, a secret-free realm export and TOTP for the `mfa-required` role
 - Keycloak access token validation (`app/auth/`), a `require_user` dependency and `GET /auth/me`. Mapping `(issuer, subject)` to `users` moved from P2-5 to P2-6
 - Migration 0007: identity tables with Row-Level Security
+- Migration 0008: the runtime role can read system roles and look up users by `(issuer, subject)`
+- `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`

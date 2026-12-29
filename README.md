@@ -20,7 +20,7 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/api/                         health and tenants endpoints
       app/database/                    engine, sessions, tenant context, audit, provisioning
       app/logging_config.py            JSON logs and secret redaction
-      migrations/                      Alembic migrations (0001 to 0007)
+      migrations/                      Alembic migrations (0001 to 0008)
       tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
@@ -136,7 +136,7 @@ Both passwords are never stored in Git. Generate random, different values and ke
 
 ## Login server (Keycloak, local development)
 
-The API validates access tokens from this realm (see **Token validation** below). Roles, permissions and tenant checks are not built yet.
+The API validates access tokens from this realm (see **Token validation** below). Tenant and permission checks are under **Authorization** below.
 
 1. Add `KEYCLOAK_ADMIN_PASSWORD` and `KEYCLOAK_DB_PASSWORD` to your `.env` (see `.env.example`).
 2. Start it:
@@ -159,6 +159,18 @@ The realm comes from `infra/keycloak/realm-export.json`, which holds no users, p
 - A token stays valid until it expires (5 minutes), even if the user is disabled or signs out.
 
 Check it against the running stack (needs `KEYCLOAK_ADMIN_PASSWORD` in the shell): `python scripts/auth_smoke.py`.
+
+## Authorization
+
+`GET /tenants/{tenant_id}/settings` is the first endpoint that checks a permission (`tenant_settings.read`).
+
+- The token's `(issuer, sub)` must match a row in `users`. Users are never created automatically.
+- The user needs an active membership in an active tenant, and the role must hold the permission.
+- 401 means the token is missing or bad. 403 covers every other refusal, including a tenant that does not exist.
+- Suspending a membership takes effect on the next request.
+- No system roles are seeded, and no API manages members yet.
+
+To protect a new endpoint, put `tenant_id` in the path and add `Depends(require_permission("..."))` from `app/auth/authorization.py`.
 
 ## Tests
 
