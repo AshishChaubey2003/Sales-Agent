@@ -175,7 +175,10 @@ expect "upgrading again gives the same result" "$(diff "$work/schema.after" "$wo
 # Backup aur restore, alag database me.
 pg_dump -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U "$PGUSER_OWNER" -d "$PGDB" -Fc -f "$work/backup.dump"
 q "create database restore_check" >/dev/null
-pg_restore -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U "$PGUSER_OWNER" -d restore_check --exit-on-error "$work/backup.dump"
+# CI machine ka pg_restore naye version ka ho sakta hai aur PostgreSQL 16 ko anjaan
+# `transaction_timeout` bhejta hai. Sirf wahi line hatate hain; baaki har error par ruko.
+pg_restore -f - "$work/backup.dump" | grep -v '^SET transaction_timeout' \
+  | psql -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U "$PGUSER_OWNER" -d restore_check -q -v ON_ERROR_STOP=1 >/dev/null
 PGDB=restore_check; rows > "$work/rows.restored"; schema > "$work/schema.restored"; PGDB="${POSTGRES_DB:-voice_sales_agent}"
 expect "restored backup has every row" "$(diff "$work/rows.after" "$work/rows.restored")" ""
 expect "restored backup has the same schema, owners and grants" \
