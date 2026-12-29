@@ -25,11 +25,12 @@ RELATION = (
 ACL = (
     "coalesce((SELECT string_agg(format('%s:%s:%s', CASE a.grantee WHEN 0 THEN "
     "'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, a.privilege_type, "
-    "a.is_grantable), ',' ORDER BY 1) FROM aclexplode({acl}) a), '-')"
+    "a.is_grantable), ',' ORDER BY pg_get_userbyid(a.grantee), a.privilege_type) "
+    "FROM aclexplode({acl}) a), '-')"
 )
-ACL = ACL.replace("ORDER BY 1", "ORDER BY pg_get_userbyid(a.grantee), a.privilege_type")
 
-# Bandit yahan SQL jodne par tokta hai. Saare tukde isi file ke constants hain, bahar ka koi input nahi.
+# Bandit yahan SQL jodne par tokta hai. Saare tukde isi file ke constants hain,
+# bahar ka koi input nahi.
 QUERIES = (
     # Jaal: har tarah ka object jiska owner superuser nahi (tables, functions,
     # operators, types, collations, operator classes, large objects, ...).
