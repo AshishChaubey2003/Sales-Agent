@@ -73,7 +73,7 @@ Run as the superuser. A dump as `app_owner` stops with an error, because RLS hid
 3. Keep both files outside the repository. `roles.sql` contains password hashes.
 4. Test the restore in a separate throwaway database before relying on it.
 
-Restore into a new, empty database or volume, never over the old one: first the roles, then `pg_restore`, then run `db-bootstrap`. It sets passwords again; the dump does not contain database-level CONNECT grants, which every role currently has through PostgreSQL's default.
+Restore into a new, empty database or volume, never over the old one: first the roles, then `pg_restore`, then run `db-bootstrap` (it also installs `btree_gist`, which the restored `product_prices` constraint needs; `pg_restore` recreates the extension itself when the roles exist). It sets passwords again; the dump does not contain database-level CONNECT grants, which every role currently has through PostgreSQL's default.
 
 ## Rolling back migration 0012
 

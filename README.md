@@ -136,7 +136,7 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 
 | Role | Used by | Rights |
 |---|---|---|
-| `app_user` | `db-bootstrap` only | Superuser. First setup, passwords, migrations up to 0012 |
+| `app_user` | `db-bootstrap` only | Superuser. First setup, passwords, migrations up to 0012, the `btree_gist` extension |
 | `app_owner` | `migrate` | Owns the tables, runs migrations from 0013 on. Not a superuser, forced RLS applies to it |
 | `app_runtime` | API | Normal endpoints, RLS applies |
 | `app_platform` | API | The two platform admin endpoints |
@@ -144,7 +144,7 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 
 The API container gets neither the superuser nor the `app_owner` password, and never falls back to another role.
 
-First setup, or after changing a database password:
+First setup, after changing a database password, or before a migration that needs a new extension (0015 needs `btree_gist` and stops with a clear message without it):
 
     docker compose --profile bootstrap run --rm db-bootstrap
     docker compose --profile migrate run --rm migrate
@@ -239,8 +239,18 @@ Check it against the running stack (needs `KEYCLOAK_ADMIN_PASSWORD` in the shell
 | `tenant_settings.update` | yes | yes | no |
 | `members.read` | yes | yes | no |
 | `members.manage` | yes | no | no |
+| `business.read` | yes | yes | yes |
+| `catalog.manage` | yes | yes | no |
+| `business_hours.manage` | yes | yes | no |
+| `business_profile.manage` | yes | yes | no |
+
+The four `business` and `catalog` permissions (migration 0015) guard the business data tables; no endpoint uses them yet (P3-1 PR B to D).
 
 To protect a new endpoint, put `tenant_id` in the path and add `Depends(require_permission("..."))` from `app/auth/authorization.py`.
+
+## Business data tables (migration 0015)
+
+`business_profiles` (one row per tenant: display name, IANA timezone, ISO 4217 currency, contact), `products` (SKU unique per tenant, availability, stock, status), `services`, `product_prices` (one row per item, price type and validity period; `numeric(12,2)`; overlapping periods for the same item and type are rejected by an exclusion constraint; amounts are never updated, a new row is added instead) and `business_hours` (one row per weekday, 0 = Monday). All five have forced RLS with `tenant_isolation`, composite foreign keys so a price can never point at another tenant's item, and `app_runtime` may select, insert and update listed columns only: no delete, no truncate, no change of `id`, `tenant_id`, `created_at` or of a price's amount. `app_platform` and `app_maintenance` have no rights on them. The APIs come in the next PRs.
 
 ## Tests
 

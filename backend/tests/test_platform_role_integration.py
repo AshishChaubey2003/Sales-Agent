@@ -36,7 +36,48 @@ CACHES = (
 )
 
 # Dono roles ke SAARE haq. Naya grant aaye to ye list jaan boojh kar badlo.
+BUSINESS_TABLES = (
+    "business_profiles",
+    "products",
+    "services",
+    "product_prices",
+    "business_hours",
+)
+# 0015: id, tenant_id, created_at kabhi UPDATE nahi; prices me daam bhi nahi.
+BUSINESS_UPDATES = {
+    "business_profiles": (
+        "display_name",
+        "description",
+        "timezone",
+        "currency",
+        "contact_email",
+        "contact_phone",
+    ),
+    "products": (
+        "sku",
+        "name",
+        "description",
+        "availability_status",
+        "stock_quantity",
+        "availability_updated_at",
+        "status",
+    ),
+    "services": (
+        "name",
+        "description",
+        "duration_minutes",
+        "requires_booking",
+        "status",
+    ),
+    "product_prices": ("valid_to",),
+    "business_hours": ("opens_at", "closes_at", "is_closed"),
+}
 TABLE_RIGHTS = {
+    *(
+        ("app_runtime", table, right)
+        for table in BUSINESS_TABLES
+        for right in ("SELECT", "INSERT")
+    ),
     ("app_runtime", "audit_events", "INSERT"),
     ("app_runtime", "memberships", "SELECT"),
     ("app_runtime", "permissions", "SELECT"),
@@ -57,6 +98,11 @@ AUDIT_COLUMNS = (
     "tenant_id",
 )
 COLUMN_RIGHTS = {
+    *(
+        ("app_runtime", table, c, "UPDATE")
+        for table, columns in BUSINESS_UPDATES.items()
+        for c in (*columns, "updated_at")
+    ),
     *(("app_runtime", "users", c, "SELECT") for c in ("id", "issuer", "subject")),
     *(
         ("app_platform", "tenants", c, "SELECT")

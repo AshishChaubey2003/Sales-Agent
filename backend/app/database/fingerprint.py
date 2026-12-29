@@ -87,27 +87,31 @@ QUERIES = (
     "WHERE g.aggfnoid = p.oid) ELSE pg_get_functiondef(p.oid) END, "
     f"{ACL.format(acl='p.proacl')}) FROM pg_proc p WHERE p.oid >= 16384 "
     f"AND {NOT_SUPER.format(owner='p.proowner')}",
-    "SELECT 'operator', o.oid::regoperator::text, concat_ws(' ', "
+    # Superuser ke extensions (jaise btree_gist) ke operators aur types yahan nahi:
+    # unhe sirf superuser bana sakta hai, app_owner ke paas database par CREATE nahi.
+    "SELECT 'operator', o.oid::regoperator::text, concat_ws(' ', "  # nosec B608
     "o.oprcode::regprocedure, o.oprrest::regproc, o.oprjoin::regproc) "
-    "FROM pg_operator o WHERE o.oid >= 16384",
+    "FROM pg_operator o WHERE o.oid >= 16384 "
+    f"AND {NOT_SUPER.format(owner='o.oprowner')}",
     "SELECT 'cast', format('%s as %s', k.castsource::regtype, k.casttarget::regtype), "
     "concat_ws(' ', k.castfunc::regprocedure, k.castcontext, k.castmethod) "
     "FROM pg_cast k WHERE k.oid >= 16384",
     "SELECT 'transform', format('%s %s', t.trftype::regtype, t.trflang), "
     "concat_ws(' ', t.trffromsql, t.trftosql) FROM pg_transform t",
     # Table ke saath bane row type aur array type yahan nahi, wo 'relation' me hain.
-    "SELECT 'type', t.oid::regtype::text, concat_ws(' ', t.typtype, "
+    "SELECT 'type', t.oid::regtype::text, concat_ws(' ', t.typtype, "  # nosec B608
     "pg_get_userbyid(t.typowner), t.typinput, t.typoutput, t.typbasetype::regtype, "
     "t.typdefault) FROM pg_type t LEFT JOIN pg_class c ON c.oid = t.typrelid "
     "WHERE t.oid >= 16384 AND t.typelem = 0 "
+    f"AND {NOT_SUPER.format(owner='t.typowner')} "
     "AND (c.oid IS NULL OR c.relkind = 'c')",
     "SELECT 'inherits', i.inhrelid::regclass::text, i.inhparent::regclass::text "  # nosec B608
     f"FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid WHERE {RELATION}",
     "SELECT 'event trigger', e.evtname::text, concat_ws(' ', e.evtevent, "
     "e.evtenabled, e.evtfoid::regprocedure) FROM pg_event_trigger e",
     "SELECT 'language', l.lanname::text, l.lanpltrusted::text FROM pg_language l",
-    "SELECT 'extension', e.extname::text, pg_get_userbyid(e.extowner)::text "
-    "FROM pg_extension e",
+    "SELECT 'extension', e.extname::text, pg_get_userbyid(e.extowner)::text "  # nosec B608
+    f"FROM pg_extension e WHERE {NOT_SUPER.format(owner='e.extowner')}",
     "SELECT 'schema', n.nspname::text, concat_ws(' ', pg_get_userbyid(n.nspowner), "  # nosec B608
     f"{ACL.format(acl='n.nspacl')}) FROM pg_namespace n WHERE n.nspname !~ '^pg_'",
     "SELECT 'default acl', concat_ws(' ', pg_get_userbyid(d.defaclrole), "  # nosec B608
