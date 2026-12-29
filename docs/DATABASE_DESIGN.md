@@ -1,6 +1,6 @@
 # Database Design
 
-Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0008): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0009): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
@@ -827,7 +827,7 @@ The first version of `audit_events` is a simple table without partitions.
 - `roles`, `memberships` and `role_permissions` have forced RLS. A tenant sees only its own rows. Migration 0008 also made system roles (null tenant) readable, see section 23.
 - `app_runtime` has SELECT only on `roles`, `memberships`, `permissions` and `role_permissions`, and in 0007 no privilege on `users` (section 23 adds three columns). Write grants will come with the APIs that need them.
 - A trigger refuses a membership whose role belongs to another tenant, and another trigger keeps `roles.tenant_id` unchangeable.
-- Seeded permission codes (an initial list, not yet granted to any role): `tenant.read`, `tenant_settings.read`, `tenant_settings.update`, `members.read`, `members.manage`, `leads.read`.
+- Seeded permission codes (an initial list, granted to system roles in section 24): `tenant.read`, `tenant_settings.read`, `tenant_settings.update`, `members.read`, `members.manage`, `leads.read`.
 
 ## 23. System role reads and user lookup as built (migration 0008)
 
@@ -835,4 +835,17 @@ The first version of `audit_events` is a simple table without partitions.
 - Policy `system_roles_read` (SELECT only) on `roles` shows null-tenant rows when a tenant context is set. Without a context nothing is visible. The matching policy on `role_permissions` follows the visible roles.
 - `tenant_isolation` on `role_permissions` was narrowed to the tenant's own roles. The old expression followed role visibility and would have allowed writes to system roles once they became readable.
 - `app_runtime` can SELECT `id`, `issuer` and `subject` on `users`. The email columns stay unreadable.
-- No system roles are seeded. Which roles exist and what they grant is a product decision.
+- System roles were seeded later, see section 24.
+
+## 24. System roles as built (migration 0009)
+
+| Role | Permissions |
+|---|---|
+| owner | all six seeded permissions |
+| admin | all except `members.manage` |
+| agent | `tenant.read`, `leads.read` |
+
+- Approved by the owner on 2026-12-29. No existing user or membership is changed.
+- `members.manage` is owner-only, so an admin cannot promote anyone. The member API (not built) must check it before every role change. Today `app_runtime` cannot write memberships at all.
+- An existing system role with the same name is reused only if it ends up with exactly these permissions. Otherwise the migration stops and changes nothing.
+- Rollback removes the three roles. It is refused while any membership uses one of them.

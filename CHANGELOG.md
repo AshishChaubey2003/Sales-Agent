@@ -32,4 +32,5 @@ All notable changes to this project are recorded here.
 - Keycloak access token validation (`app/auth/`), a `require_user` dependency and `GET /auth/me`. Mapping `(issuer, subject)` to `users` moved from P2-5 to P2-6
 - Migration 0007: identity tables with Row-Level Security
 - Migration 0008: the runtime role can read system roles and look up users by `(issuer, subject)`
+- Migration 0009: `owner`, `admin` and `agent` system roles
 - `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`
