@@ -217,21 +217,23 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 
 ## P3-1 PR A: business data schema (migration 0015)
 
-In review, not merged. Decisions approved by the owner on 2026-12-29 (see DATABASE_DESIGN.md section 30). PR A is the schema only; APIs come in PR B to D.
+Merged as PR #62 (merge commit 7f3c03a, feature commit d5445d8 plus two CI-script commits ca7147f and 7bcaf0f, 17 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on 7bcaf0f (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52598261220) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52599242217). Decisions approved by the owner on 2026-12-29 (see DATABASE_DESIGN.md section 30). PR A is the schema only; APIs come in PR B to D.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Five tables with `UNIQUE (tenant_id, id)`, forced RLS and `tenant_isolation` | IN PROGRESS | tests/test_business_schema_integration.py; lint "every table with tenant_id is isolated" |
-| Composite foreign keys stop cross-tenant prices | IN PROGRESS | integration test |
-| Exclusion constraint against overlapping prices (`btree_gist`) | IN PROGRESS | integration tests: overlap rejected, adjacent allowed, discount beside list allowed, second currency rejected |
-| Checks: currency, IANA timezone (trigger), amount scale, statuses, hours | IN PROGRESS | integration tests |
-| `app_runtime` grants exact; no DELETE/TRUNCATE; prices read-only except `valid_to` | IN PROGRESS | tests/test_platform_role_integration.py exact lists; integration tests |
-| `app_platform` and `app_maintenance` have nothing on business tables | IN PROGRESS | integration test |
-| Four permissions and owner/admin/agent mapping with refusal of extras | IN PROGRESS | tests/test_system_roles_integration.py; migration self-check |
-| `db-bootstrap` installs `btree_gist`; 0015 stops without it | IN PROGRESS | tests/test_owner_migrations_integration.py |
-| Fingerprint unchanged by the extension (superuser-owned entries skipped) | IN PROGRESS | `fingerprint_0012.txt` loses only the superuser `plpgsql` line; scripts/check_migrations.sh |
-| Up, down, up and exact 0012 after `downgrade 0012` | IN PROGRESS | scripts/check_migrations.sh |
+| Five tables with `UNIQUE (tenant_id, id)`, forced RLS and `tenant_isolation` | VERIFIED | tests/test_business_schema_integration.py; lint "every table with tenant_id is isolated" |
+| Composite foreign keys stop cross-tenant prices | VERIFIED | integration test |
+| Exclusion constraint against overlapping prices (`btree_gist`) | VERIFIED | integration tests: overlap rejected, adjacent allowed, discount beside list allowed, second currency rejected |
+| Checks: currency, IANA timezone (trigger), amount scale, statuses, hours | VERIFIED | integration tests |
+| `app_runtime` grants exact; no DELETE/TRUNCATE; prices read-only except `valid_to` | VERIFIED | tests/test_platform_role_integration.py exact lists; integration tests |
+| `app_platform` and `app_maintenance` have nothing on business tables | VERIFIED | integration test |
+| Four permissions and owner/admin/agent mapping with refusal of extras | VERIFIED | tests/test_system_roles_integration.py; migration self-check |
+| `db-bootstrap` installs `btree_gist`; 0015 stops without it | VERIFIED | tests/test_owner_migrations_integration.py |
+| Fingerprint unchanged by the extension (superuser-owned entries skipped) | VERIFIED | `fingerprint_0012.txt` loses only the superuser `plpgsql` line; scripts/check_migrations.sh |
+| Up, down, up and exact 0012 after `downgrade 0012` | VERIFIED | scripts/check_migrations.sh |
 | On the owner's Windows machine (`db-bootstrap`, then 0015) | NOT STARTED | separate approval, backup first |
+| Tests and quality gates | VERIFIED | pytest 554 passed, coverage 97.52 percent (floor 95) in CI; Ruff, Pyright, Bandit, pip-audit, Gitleaks and Trivy clean |
+| Compose stack after 0015 | VERIFIED | compose, rate limit, audit purge and owner rollback smoke scripts passed in the Compose job on the merge commit |
 | APIs, agent read model | NOT STARTED | PR B to D |
 
 ## P2-9: audited purge of old audit rows
