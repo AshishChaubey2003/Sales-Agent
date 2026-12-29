@@ -150,6 +150,20 @@ Merged as PR #46 (merge commit 20d1d6d, feature commit 9a60721, 7 files) on 2026
 | Conflicting existing role stops the migration; rollback refused while a role is in use | VERIFIED | scripts/check_migrations.sh |
 | Tests and quality gates | VERIFIED (local) | pytest 214 passed, coverage 97.85 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
 
+## P2-7a: separate database role for platform admin
+
+Merged as PR #48 (merge commit c884fbd, feature commit 97b8af4, 25 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on 97b8af4 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52469704621) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52470638321).
+
+| Item | Status | Evidence |
+|---|---|---|
+| Migration 0010: `app_platform` can only create and look up tenants and append audit events | VERIFIED | tests/test_platform_role_integration.py compares every table and column right of both roles with an exact list |
+| `app_runtime` cannot create or list tenants; the old admin flag grants nothing | VERIFIED | tests/test_tenants_rls_integration.py |
+| Admin endpoints use `app_platform`, all others `app_runtime` | VERIFIED | integration tests without dependency overrides; Compose smoke test |
+| Missing or wrong `APP_PLATFORM_PASSWORD` closes only the admin endpoints (503) | VERIFIED | scripts/platform_password_smoke.sh in the Compose integration test |
+| Password differs from the owner and runtime passwords; login disabled when it is empty | VERIFIED | tests/test_provision.py and integration test |
+| Tests and quality gates | VERIFIED (local) | pytest 239 passed, coverage 98.19 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
+| Set up on the owner's Windows machine | NOT STARTED | needs the password in .env, an image build and the migrate service |
+
 ## P0-1 and P0-2: documentation
 
 Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37 (merge commit be916d2, commit a263b8a). CI run links and job results for these two pull requests were not captured, so none are recorded.
@@ -200,4 +214,5 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 
 | Item | Status | Evidence |
 |---|---|---|
-| app.platform_admin flag on tenants can be set by the runtime role itself | NOT STARTED | guards against forgotten filters, not against SQL injection or a compromised API process; replace with a Keycloak-based platform role or a separate database role |
+| app.platform_admin flag on tenants can be set by the runtime role itself | VERIFIED | fixed in P2-7a (PR #48): the flag no longer grants anything |
+| A fully compromised API process still has platform access | DEFERRED | the process holds both database passwords; a separate admin service (option B) was not chosen |
