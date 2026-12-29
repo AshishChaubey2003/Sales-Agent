@@ -2,7 +2,7 @@
 
 Multi-tenant AI sales assistant platform (chat and real-time voice). This repository is built from scratch in phases.
 
-**Current status:** Part 1 (repository, Docker, CI) is verified. Phase 1 (settings, database, migrations, health checks) and the first part of Phase 2 (Row-Level Security, tenants API) are done. The platform admin token is a temporary stand-in until Keycloak is added. There is no AI, RAG, voice or login yet.
+**Current status:** Part 1 (repository, Docker, CI) is verified. Phase 1 (settings, database, migrations, health checks) is done. From Phase 2, Row-Level Security, the tenants API, audit events, owner and runtime credential separation, request IDs with structured logging, and the identity tables are done. Keycloak, JWT and RBAC are not built, so the platform admin token is a temporary stand-in. There is no AI, RAG, voice or login yet.
 
 ## Prerequisites
 
@@ -18,14 +18,16 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/main.py                      FastAPI app, includes the routers
       app/config.py                    settings from environment
       app/api/                         health and tenants endpoints
-      app/database/                    engine, sessions, tenant context
-      migrations/                      Alembic migrations (0001 to 0004)
-      tests/test_health.py             health endpoint test
+      app/database/                    engine, sessions, tenant context, audit, provisioning
+      app/logging_config.py            JSON logs and secret redaction
+      migrations/                      Alembic migrations (0001 to 0007)
+      tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
       requirements-dev.lock            pinned runtime + dev dependencies
     infra/docker/Dockerfile            API image
-    compose.yaml                       api + postgres + redis
+    scripts/                           migration checks and Compose smoke test
+    compose.yaml                       api + postgres + redis + one-off migrate
     .env.example                       safe configuration template
     docs/DEVOPS.md                     DevOps decisions and workflow
 
@@ -85,8 +87,14 @@ Run a command inside the API container (this runs in Linux inside the container,
 
 `.github/workflows/backend-ci.yml` runs on pushes to `main`, pull requests targeting `main`, and manual dispatch.
 
-- **quality job:** locked install, Ruff lint, Ruff format check, Pyright, Pytest, pip-audit
-- **docker-build job:** builds the API image with the project Dockerfile (no push, no deploy)
+- **quality job:** locked install, Ruff lint, Ruff format check, Pyright, migration up/down/up checks, Pytest with a 95 percent coverage floor, Bandit, pip-audit
+- **docker-build job:** builds the API image and scans it with Trivy (no push, no deploy)
+- **secret-scan job:** Gitleaks over the full history
+- **compose-integration job:** starts the stack, runs `migrate`, and runs `scripts/compose_smoke.sh`
+
+## Logging
+
+Logs are JSON lines. `LOG_LEVEL` accepts `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Every response has an `X-Request-ID` header, and the same ID appears in the logs, in error bodies and in audit rows.
 
 Permissions are limited to `contents: read`.
 
@@ -128,4 +136,4 @@ Both passwords are never stored in Git. Generate random, different values and ke
 
 ## Tests
 
-From the `backend` folder, `python -m pytest -q` runs the normal tests. Six Row-Level Security tests need a real Postgres and are skipped unless `INTEGRATION_DB=1`. CI runs them against a Postgres service container.
+From the `backend` folder, `python -m pytest -q` runs the normal tests. Integration tests (Row-Level Security, audit, provisioning, identity tables) need a real Postgres and are skipped unless `INTEGRATION_DB=1`. CI runs them against a Postgres service container.

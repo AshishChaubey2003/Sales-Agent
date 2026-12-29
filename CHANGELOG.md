@@ -25,3 +25,7 @@ All notable changes to this project are recorded here.
 - Migration 0005: append-only `audit_events` table (insert-only runtime role, triggers block update, delete and truncate)
 - `POST /tenants` now writes an audit event in the same transaction as the tenant
 - Migration 0006: Row-Level Security on `tenants` (own tenant for tenant contexts, platform admin flag for admin endpoints)
+- CI: coverage floor, migration checks, Bandit, Gitleaks, Trivy and a Docker Compose integration test
+- Owner credentials moved to a one-off `migrate` service, which also sets the runtime role password
+- Request IDs, JSON logging with secret redaction, and `LOG_LEVEL`
+- Migration 0007: identity tables with Row-Level Security
