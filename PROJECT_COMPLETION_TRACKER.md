@@ -75,6 +75,21 @@ Merged as PR #32 (merge commit 609b4ed, feature commit 09be92e, 11 files) on 202
 | Unhandled errors return a generic 500 with request_id | VERIFIED | unit test; traceback only in logs |
 | Tests and quality gates | VERIFIED (local) | pytest 104 passed, coverage 96.76 percent (floor 95), Ruff, Pyright and Bandit clean; scripts/check_migrations.sh passed |
 
+## P2-3: identity tables
+
+Merged as PR #34 (merge commit cb81b75, feature commit d50e3e9, 5 files) on 2026-12-29. GitHub CI: pull request run https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52448493439 and main run https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52448640596 both completed successfully. Local results below come from a sandbox with PostgreSQL 16 and Python 3.13.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Migration 0007: users, roles, permissions, role_permissions, memberships | VERIFIED | GitHub CI green; local up, down, up passed (scripts/check_migrations.sh) |
+| Forced RLS on roles, memberships and role_permissions | VERIFIED | tests/test_identity_integration.py covers per-table isolation, no-context reads and cross-tenant writes |
+| Runtime role is read-only on identity tables, no access to users | VERIFIED | integration tests expect permission denied |
+| Cross-tenant role refused, roles.tenant_id unchangeable | VERIFIED | triggers in migration 0007, covered by integration tests |
+| Schema lint: every table with tenant_id has forced RLS and a policy | VERIFIED | catalog query test |
+| Permission codes seeded | INFO | six initial codes, not granted to any role; the list can change in a later migration |
+| Read path for system roles | NOT STARTED | tenants cannot see null-tenant roles; needs a decision before RBAC (P2-6) |
+| Tests and quality gates | VERIFIED (local) | pytest 124 passed, coverage 96.76 percent (floor 95), Ruff, Pyright and Bandit clean |
+
 ## Phase 1 and 2: backend foundation and tenant security
 
 | Item | Status | Evidence |
