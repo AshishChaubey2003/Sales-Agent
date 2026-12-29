@@ -61,6 +61,20 @@ Merged as PR #30 (merge commit 0dd36b7, feature commit 5d0a945, 18 files) on 202
 | Docker Compose `migrate` path in GitHub CI | PASSED AT MERGE (job detail not recorded) | the Compose integration job runs `docker compose --profile migrate run --rm migrate`; the PR showed 4 checks passed |
 | Developer note | INFO | `docker compose exec api alembic ...` no longer works; use `docker compose --profile migrate run --rm migrate` |
 
+## P2-2: request ID, logging and error handling
+
+Merged as PR #32 (merge commit 609b4ed, feature commit 09be92e, 11 files) on 2026-12-29. GitHub CI: pull request run https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52446697337 and main run https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52446842750 both completed successfully. Local results below come from a sandbox with PostgreSQL 16 and Python 3.13.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Request ID in response header, error bodies and logs | VERIFIED | app/api/middleware.py; tests/test_request_id.py; GitHub CI green |
+| Request ID stored in audit_events rows | VERIFIED | unit test compares the audit parameter with the response header; local end-to-end run on real PostgreSQL showed the same ID in the response and the audit row |
+| LOG_LEVEL validated and applied, JSON logs | VERIFIED | tests/test_logging_config.py |
+| Secret redaction and no query string in access log | VERIFIED | unit tests; local end-to-end log contained neither the admin token nor the runtime password |
+| Non-ASCII admin token gives 401, not 500 | VERIFIED | unit test |
+| Unhandled errors return a generic 500 with request_id | VERIFIED | unit test; traceback only in logs |
+| Tests and quality gates | VERIFIED (local) | pytest 104 passed, coverage 96.76 percent (floor 95), Ruff, Pyright and Bandit clean; scripts/check_migrations.sh passed |
+
 ## Phase 1 and 2: backend foundation and tenant security
 
 | Item | Status | Evidence |
