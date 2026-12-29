@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repo root par rakhi .env file (backend/app/config.py se do level upar).
@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     redis_port: int = 6379
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
+
+    @field_validator("log_level")
+    @classmethod
+    def _valid_log_level(cls, value: str) -> str:
+        level = value.upper()
+        if level not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+            raise ValueError(
+                "LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL"
+            )
+        return level
 
 
 class MigrationSettings(BaseSettings):
