@@ -136,7 +136,7 @@ Merged as PR #44 (merge commit 8eeacb6, feature commit c67cf2c, 13 files) on 202
 | Tests and quality gates | VERIFIED (local) | pytest 188 passed, coverage 97.85 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
 | System roles and their permissions | VERIFIED | migration 0009, next section |
 | Member management API | NOT STARTED | memberships can only be created by the owner role |
-| Denied requests in `audit_events` | NOT STARTED | denials are only logged |
+| Stored record of denied requests | VERIFIED | `security_events` instead of `audit_events` (P2-8, PR #50) |
 
 ## P2-6 follow-up: system roles (migration 0009)
 
@@ -162,7 +162,25 @@ Merged as PR #48 (merge commit c884fbd, feature commit 97b8af4, 25 files) on 202
 | Missing or wrong `APP_PLATFORM_PASSWORD` closes only the admin endpoints (503) | VERIFIED | scripts/platform_password_smoke.sh in the Compose integration test |
 | Password differs from the owner and runtime passwords; login disabled when it is empty | VERIFIED | tests/test_provision.py and integration test |
 | Tests and quality gates | VERIFIED (local) | pytest 239 passed, coverage 98.19 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
-| Set up on the owner's Windows machine | NOT STARTED | needs the password in .env, an image build and the migrate service |
+| Set up on the owner's Windows machine | VERIFIED | owner's terminal output on 2026-12-29: migrations 0007 to 0010 applied, API healthy, GET /tenants/setup-check with the admin token returned 404 (Tenant not found) |
+
+## P2-8: security events for denied requests
+
+Merged as PR #50 (merge commit 6d8a974, feature commit 5125505, 11 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on 5125505 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52473226394) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52473564705).
+
+Scope decided by the owner on 2026-12-29 (option A): authenticated 403 denials only.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Migration 0011: append-only `security_events` | VERIFIED | tests/test_security_events_integration.py; scripts/check_migrations.sh |
+| `app_runtime` can only insert four columns; `app_platform` has no access | VERIFIED | exact rights list in tests/test_platform_role_integration.py |
+| One event per 403 with user, target tenant, permission, time and request ID | VERIFIED | integration tests; Compose integration test with a real Keycloak token |
+| No event for 200 and 401 | VERIFIED | integration tests |
+| A failed insert still answers 403 without database details | VERIFIED | integration test |
+| Tests and quality gates | VERIFIED (local) | pytest 260 passed, coverage 98.24 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
+| Identity of a denied user without a row in `users` | NOT STARTED | `user_id` is null; the token's subject is not stored |
+| Reading events and retention purge | NOT STARTED | only the owner role can read them |
+| Migration 0011 on the owner's Windows machine | NOT STARTED | needs the migrate service |
 
 ## P0-1 and P0-2: documentation
 
@@ -206,7 +224,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | Migration 0005: append-only audit_events | VERIFIED | applied in Docker; 9 audit integration tests on real Postgres and in CI; PR #25 (42ce2cd) |
 | app_runtime has INSERT only on audit_events | VERIFIED | runtime cannot SELECT, UPDATE, DELETE or TRUNCATE, cannot insert for another tenant; owner is blocked by the trigger; 9 integration tests passed on real Postgres and in CI |
 | POST /tenants writes an audit event in the same transaction | VERIFIED | 3 unit tests; on the real stack the audit row showed platform_admin, tenant.create, success, detail only the slug, and it survived deleting the tenant; PR #25 |
-| Audit events for denied or failed calls | NOT STARTED | needs a platform-level audit path |
+| Audit events for denied or failed calls | IN PROGRESS | authenticated 403 denials are stored (P2-8); 401 and other failures are only logged, 401 waits for rate limiting (P2-11) |
 | 365-day audit purge | NOT STARTED | must be an audited maintenance procedure |
 | Monthly partitioning of audit_events | DEFERRED | noted in DATABASE_DESIGN.md section 20 |
 
