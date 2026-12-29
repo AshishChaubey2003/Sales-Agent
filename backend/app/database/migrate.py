@@ -1,10 +1,12 @@
 """Roz ki migrations, app_owner ke saath (Compose me `migrate`).
 
-Chalane ka tareeka: python -m app.database.migrate
-Superuser password is process ko nahi milta.
+Chalane ka tareeka: python -m app.database.migrate [--target REVISION]
+Bina --target ke head tak. Superuser password is process ko nahi milta.
 """
 
+import argparse
 import sys
+from collections.abc import Sequence
 
 from alembic import command
 from alembic.config import Config
@@ -26,8 +28,10 @@ class MigrateError(Exception):
     """Rukne ki wajah. Message me kabhi password nahi hota."""
 
 
-def migrate(settings: OwnerSettings) -> list[str]:
-    """Head tak migrations. Un objects ki list deta hai jo app_owner ke nahi."""
+def migrate(settings: OwnerSettings, target: str = "head") -> list[str]:
+    """`target` tak migrations (default head). Un objects ki list deta hai jo
+    app_owner ke nahi. Jaanch har target par wahi: pehle aur baad me ownership,
+    aur Alembic ke andar migration guard."""
     try:
         url = build_owner_database_url(settings)
     except ValueError as exc:
@@ -38,7 +42,7 @@ def migrate(settings: OwnerSettings) -> list[str]:
             if core_tables_owned(conn) != len(CORE_TABLES):
                 raise MigrateError("tables do not belong to app_owner yet")
             before = objects_with_another_owner(conn)
-        command.upgrade(Config(str(ALEMBIC_INI)), "head")
+        command.upgrade(Config(str(ALEMBIC_INI)), target)
         with engine.connect() as conn:
             after = objects_with_another_owner(conn)
     except OperationalError:
@@ -51,9 +55,16 @@ def migrate(settings: OwnerSettings) -> list[str]:
     return after
 
 
-def main() -> int:
+def main(arguments: Sequence[str] = ()) -> int:
+    parser = argparse.ArgumentParser(description="apply migrations as app_owner")
+    parser.add_argument(
+        "--target",
+        default="head",
+        help="revision to upgrade to, for example 0015 (default: head)",
+    )
+    args = parser.parse_args(arguments)
     try:
-        others = migrate(OwnerSettings())
+        others = migrate(OwnerSettings(), args.target)
     except (MigrateError, CommandError) as exc:
         print(f"migration failed: {exc}. Run db-bootstrap first?", file=sys.stderr)
         return 1
@@ -64,4 +75,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

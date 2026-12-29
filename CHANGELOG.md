@@ -4,6 +4,9 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (migrate `--target`)
+- `python -m app.database.migrate --target REVISION` upgrades to a given revision (default `head`, unchanged) with the same ownership and migration-guard checks; a lower target is a no-op, an unknown one fails without changes
+
 ### Added (P4 R3: migration 0016 and encryption foundation)
 - Migration 0016: eight tenant-scoped P4 tables (`conversations`, `messages`, `conversation_summaries`, `consent_records`, `idempotency_keys`, `leads`, `lead_events`, `handoff_events`) with forced RLS, `tenant_isolation` policies, composite tenant FKs `ON DELETE RESTRICT`, append-only triggers with maintenance-only purge doors, write-once lead PII, and a one-directional consent→lead foreign key
 - Five P4 permissions (`sales_brain.chat`, `conversations.read`, `conversations.read_all`, `leads.capture`, `leads.manage`) seeded owner 5 / admin 5 / agent 3, with an exact-set refusal check; downgrade removes exactly `5:13`

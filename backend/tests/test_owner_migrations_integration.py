@@ -559,6 +559,82 @@ def test_migrate_stops_if_a_foreign_object_appears(
         migrate(owner_settings())
 
 
+# --- --target ---
+
+
+def tables_exist(engine: Engine, *names: str) -> bool:
+    query = text("SELECT count(*) FROM pg_tables WHERE tablename = ANY(:names)")
+    with engine.connect() as conn:
+        return conn.execute(query, {"names": list(names)}).scalar_one() == len(names)
+
+
+def test_migrate_default_target_is_head(superuser: Engine) -> None:
+    provision(bootstrap_settings())
+    assert migrate(owner_settings()) == []
+    assert version(superuser) == "0016"
+
+
+def test_migrate_target_stops_at_0015_then_continues(superuser: Engine) -> None:
+    provision(bootstrap_settings())
+    assert migrate(owner_settings(), "0015") == []
+    assert version(superuser) == "0015"
+    assert tables_exist(superuser, "products", "business_hours")
+    assert not tables_exist(superuser, "conversations")  # 0016 abhi nahi chali
+    assert migrate(owner_settings()) == []  # bina target ke head tak
+    assert version(superuser) == "0016"
+    assert tables_exist(superuser, "conversations", "leads")
+
+
+def test_migrate_target_unknown_revision_changes_nothing(superuser: Engine) -> None:
+    provision(bootstrap_settings())
+    before = version(superuser)
+    with pytest.raises(CommandError):
+        migrate(owner_settings(), "9999")
+    assert version(superuser) == before
+
+
+def test_migrate_target_never_goes_backwards(superuser: Engine) -> None:
+    """Purana target dene par kuch nahi hota: downgrade is raaste se nahi hota."""
+    provision(bootstrap_settings())
+    migrate(owner_settings())
+    assert migrate(owner_settings(), "0015") == []
+    assert version(superuser) == "0016"
+    assert tables_exist(superuser, "conversations")
+
+
+def test_migrate_target_keeps_the_ownership_checks(
+    superuser: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Pehli jaanch: bootstrap ke bina core tables app_owner ke nahi.
+    with pytest.raises(MigrateError, match="do not belong to app_owner yet"):
+        migrate(owner_settings(), "0015")
+    provision(bootstrap_settings())
+
+    # Doosri jaanch: upgrade ke baad naya object kisi aur ka ho to ruko.
+    def someone_else(*_args: object) -> None:
+        run_sql(superuser, "CREATE TABLE stray (n int)")
+
+    monkeypatch.setattr(migrate_module.command, "upgrade", someone_else)
+    with pytest.raises(MigrateError, match="another owner: stray"):
+        migrate(owner_settings(), "0015")
+
+
+def test_migrate_target_passes_through_the_command_line(
+    superuser: Engine,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provision(bootstrap_settings())
+    monkeypatch.setattr(migrate_module, "OwnerSettings", owner_settings)
+    assert migrate_module.main(["--target", "0015"]) == 0
+    assert version(superuser) == "0015"
+    assert migrate_module.main(["--target", "nope"]) == 1
+    assert "migration failed" in capsys.readouterr().err
+    assert version(superuser) == "0015"
+    assert migrate_module.main([]) == 0  # default: head
+    assert version(superuser) == "0016"
+
+
 def test_migrate_with_a_wrong_password_shows_no_details(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
