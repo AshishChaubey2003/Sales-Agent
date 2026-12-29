@@ -44,7 +44,7 @@ Merged as PR #28 (merge commit 41748ea) on 2026-12-29. Checks: https://github.co
 | Trivy image scan (HIGH and CRITICAL, fixable) | VERIFIED | trivy-action v0.36.0 pinned to ed142fd0673e97e23eac54620cfb913e5ce36c25. First run failed on jaraco.context 5.3.0 and wheel 0.45.1 (vendored in setuptools); fixed in 6b2b72f by removing setuptools and wheel from the runtime image; "Docker image build" green afterwards |
 | Docker Compose integration test | VERIFIED | job "Compose integration test" green: postgres and redis start, migrations as owner, runtime password set, API healthy, 7 smoke checks in scripts/compose_smoke.sh pass; throwaway masked secrets; cleanup uses `docker compose down` without -v |
 | Existing CI jobs and 60 tests preserved | VERIFIED | "Lint, types, tests, audit" and "Docker image build" required checks still green; pytest 60 passed locally |
-| New jobs added to required checks | NOT STARTED | owner action in ruleset protect-main: add "Secret scan (gitleaks)" and "Compose integration test" |
+| New jobs added to required checks | VERIFIED | ruleset protect-main (id 29801086) read through the GitHub API on 2026-12-29: all four jobs required, no bypass actors |
 
 ## P2-1: owner credential separation
 
@@ -92,7 +92,7 @@ Merged as PR #34 (merge commit cb81b75, feature commit d50e3e9, 5 files) on 2026
 
 ## P2-4: Keycloak in local Compose
 
-Merged as PR #39 (merge commit 1975649, feature commits 9a30b9b and 17cfb10) on 2026-12-29. CI run links were not captured. On the first commit, "Lint, types, tests, audit", "Docker image build" and "Compose integration test" passed and "Secret scan (gitleaks)" failed on two false positives, fixed by 17cfb10. The job results of the final run were not captured.
+Merged as PR #39 (merge commit 1975649, feature commits 9a30b9b and 17cfb10) on 2026-12-29. GitHub CI, read through the GitHub API: on 9a30b9b (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52452929946) three jobs passed and "Secret scan (gitleaks)" failed on two false positives, fixed by 17cfb10. All four jobs passed on 17cfb10 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52461510159) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52461752828). The first tracker entry was merged as PR #40 (merge commit 2aad143), and all four jobs passed on main (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52462524095).
 
 | Item | Status | Evidence |
 |---|---|---|
