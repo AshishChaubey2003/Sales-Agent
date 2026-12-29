@@ -46,11 +46,25 @@ ALL = {
     "catalog.manage",
     "business_hours.manage",
     "business_profile.manage",
+    # 0016 (P4)
+    "sales_brain.chat",
+    "conversations.read",
+    "conversations.read_all",
+    "leads.capture",
+    "leads.manage",
 }
 APPROVED = {
     "owner": ALL,
     "admin": ALL - {"members.manage"},
-    "agent": {"tenant.read", "leads.read", "business.read"},
+    "agent": {
+        "tenant.read",
+        "leads.read",
+        "business.read",
+        # 0016 (P4): agent chats, reads its own conversations, captures leads.
+        "sales_brain.chat",
+        "conversations.read",
+        "leads.capture",
+    },
 }
 
 # Har permission ka ek test route. `leads.delete` catalogue me hai hi nahi.

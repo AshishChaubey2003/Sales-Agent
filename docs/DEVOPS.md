@@ -136,3 +136,23 @@ Note: rulesets on private repositories may depend on your GitHub plan. If the op
 - Postgres and Redis not published on the host.
 - `TRUSTED_PROXY_IPS` is empty unless the API runs behind a proxy, and never `*`.
 - Dependencies pinned and audited with pip-audit in CI.
+
+## Encryption key file (P4)
+
+P4 field encryption (leads' name/email/phone, message content, summaries, consent evidence) uses AES-256-GCM with keys held in a key file OUTSIDE the repository, pointed to by `DATA_KEYS_FILE`. The file is JSON with a `keys` section (AES-256 data keys) and an `index_root` section (HKDF roots for per-tenant blind indexes and request HMACs); each `material` is 32 random bytes, base64-encoded. Keep `current` pointing at the newest key id.
+
+- **Permissions.** Owner-only (POSIX `0600`). The loader refuses a group- or world-readable file. On Windows set an owner-only NTFS ACL (the POSIX mode check is skipped there with a one-line warning).
+- **Docker.** The key file is mounted read-only via the brain overlay (below). The default `docker compose up` does not require it; P2/P3 run without encryption keys. When keys are missing or invalid the brain/lead/conversation endpoints return 503 `not_configured` (P2/P3 are unaffected). There is no plaintext fallback.
+- **Backup.** Back up the key file on EVERY rotation, to an owner-only location (for example `D:\Backups\sales-agent\keys\keys-YYYYMMDD.json`), with at least the protection of the database dumps. A database dump restored WITHOUT the matching key file leaves all PII and message content permanently unreadable — this is cryptographic erasure by design, not a failure.
+- **Rotation.** Add a new data key id, set `keys.current` to it; new writes use it, old ids stay readable while any row references them. Never remove a key id that `check_keys` still finds in the database.
+- **Census and restore verification.** `python -m app.crypto.check_keys` lists every key id referenced by the database (across `content_key_id`, `summary_key_id`, `evidence_key_id`, `key_id`, `blind_index_key_id`, `request_hmac_key_id`), its row count, and any id missing from the file — key material, plaintext and ciphertext are never printed. After any restore, run `python -m app.crypto.check_keys --verify`: it confirms every referenced key is present and canary-decrypts one row per data key id (tag + AAD) before you trust the restore. A non-zero exit means do not serve.
+
+## Brain overlay (P4)
+
+Compose profiles gate whole services, not a single volume, so the key mount lives in an overlay file rather than behind a profile on the `api` service. Run the brain with:
+
+```
+docker compose -f compose.yaml -f compose.brain.yaml up -d --wait api
+```
+
+`compose.brain.yaml` adds the read-only key mount and `DATA_KEYS_FILE=/run/keys/data-keys.json`; set `DATA_KEYS_FILE` in `.env` to the host key-file path. Without the overlay the default startup has no mandatory key expansion and P2/P3 start normally. (GROQ settings for the Sales Brain will be added to this overlay in R5.)

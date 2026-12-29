@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     redis_host: str = "localhost"
     redis_port: int = 6379
 
+    # P4 field encryption ki key file (repo ke bahar). Na ho to brain/lead/
+    # conversation endpoints 503 "not_configured" denge (R5 me wire hoga);
+    # P2/P3 bina iske chalte rehte hain. Key material yahan kabhi nahi.
+    data_keys_file: Path | None = None
+
     # Har minute ki hadd. Pehli do IP address par, baaki do user par.
     # 0 se hadd "band" nahi hoti: galti se suraksha hatne ke bajay API ruk jaye.
     rate_limit_admin_failures: int = Field(default=5, ge=1)

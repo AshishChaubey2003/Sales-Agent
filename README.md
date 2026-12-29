@@ -281,3 +281,12 @@ Lists page with `limit` and `after` (the previous page's `next_after`). Money is
 ## Tests
 
 From the `backend` folder, `python -m pytest -q` runs the normal tests. Integration tests (Row-Level Security, audit, provisioning, identity tables) need a real Postgres and are skipped unless `INTEGRATION_DB=1`. Rate limit tests need a real Redis and `INTEGRATION_REDIS=1`. CI runs both against service containers.
+
+## P4 conversations, leads and encryption (migration 0016)
+
+Migration 0016 adds the P4 Sales Brain schema (eight tenant-scoped tables) and the field-encryption foundation. It is schema + crypto only; the Sales Brain runtime and APIs are later milestones.
+
+- **Tables:** `conversations`, `messages`, `conversation_summaries`, `consent_records`, `idempotency_keys`, `leads`, `lead_events`, `handoff_events`. All have forced RLS and the `tenant_isolation` policy, `tenant_id ... ON DELETE RESTRICT`, and no DELETE/TRUNCATE for `app_runtime`. See `docs/DATABASE_DESIGN.md` section 31.
+- **Permissions:** `sales_brain.chat`, `conversations.read`, `conversations.read_all`, `leads.capture`, `leads.manage`. Owner and admin hold all five; agent holds `sales_brain.chat`, `conversations.read`, `leads.capture` (so agents chat, read their own conversations, and capture leads only through the consent-gated path, but cannot reveal lead PII or read every conversation). `leads.read` stays masked; a lead PII reveal requires `leads.manage` and is audited.
+- **Encryption:** AES-256-GCM in `app/crypto` with keys in a file outside the repo (`DATA_KEYS_FILE`). `GET /health/keys` reports whether keys are configured (no material, no path). See `docs/DEVOPS.md` → "Encryption key file" and "Brain overlay". P2/P3 run without keys; the brain endpoints return 503 `not_configured` when keys are absent.
+- **Running the brain locally:** `docker compose -f compose.yaml -f compose.brain.yaml up -d --wait api` with `DATA_KEYS_FILE` set in `.env`.

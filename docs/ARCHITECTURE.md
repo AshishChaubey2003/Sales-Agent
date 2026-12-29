@@ -130,3 +130,7 @@ Known limits:
 ## Capacity
 
 200 or more concurrent sessions is a target. It has not been measured. No load test exists.
+
+## P4 Sales Brain schema and encryption (migration 0016, R3)
+
+The P4 data model and the field-encryption foundation are built (R3); the Sales Brain runtime, the conversation/lead APIs and the retention jobs are later milestones. PostgreSQL stays authoritative: eight tenant-scoped tables (conversations, messages, summaries, consent, idempotency keys, leads, lead events, handoff events) hold the data, with forced RLS, append-only history behind maintenance-only purge doors, a database-enforced consent→lead relationship, and write-once encrypted lead PII. Sensitive fields are encrypted with AES-256-GCM (`app/crypto`) using keys kept outside the database and the repository; the LLM, when it is added, will never see keys or ciphertext. See `docs/DATABASE_DESIGN.md` section 31 and `docs/DEVOPS.md` for the key lifecycle.

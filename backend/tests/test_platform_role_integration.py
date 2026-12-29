@@ -85,6 +85,21 @@ TABLE_RIGHTS = {
     ("app_runtime", "roles", "SELECT"),
     ("app_runtime", "tenant_settings", "SELECT"),
     ("app_runtime", "tenants", "SELECT"),
+    # 0016 (P4): SELECT + INSERT on the eight conversation/lead tables.
+    *(
+        ("app_runtime", table, right)
+        for table in (
+            "conversations",
+            "messages",
+            "conversation_summaries",
+            "consent_records",
+            "idempotency_keys",
+            "leads",
+            "lead_events",
+            "handoff_events",
+        )
+        for right in ("SELECT", "INSERT")
+    ),
 }
 AUDIT_COLUMNS = (
     "action",
@@ -126,6 +141,52 @@ COLUMN_RIGHTS = {
     *(
         ("app_runtime", "security_events", c, "INSERT")
         for c in ("user_id", "target_tenant_id", "permission", "request_id")
+    ),
+    # 0016 (P4): column-level UPDATE grants for app_runtime.
+    *(
+        ("app_runtime", "conversations", c, "UPDATE")
+        for c in (
+            "status",
+            "stage",
+            "last_seq",
+            "summary_up_to_seq",
+            "turn_lease_id",
+            "turn_lease_until",
+            "last_activity_at",
+            "updated_at",
+            "ended_at",
+        )
+    ),
+    *(
+        ("app_runtime", "idempotency_keys", c, "UPDATE")
+        for c in ("status", "lease_id", "lease_until", "attempt", "assistant_seq")
+    ),
+    *(
+        ("app_runtime", "leads", c, "UPDATE")
+        for c in (
+            "status",
+            "qualification_status",
+            "qualification_data",
+            "updated_at",
+            "name_ciphertext",
+            "email_ciphertext",
+            "phone_ciphertext",
+            "email_blind_index",
+            "phone_blind_index",
+            "key_id",
+            "blind_index_key_id",
+            "anonymized_at",
+        )
+    ),
+    *(
+        ("app_runtime", "handoff_events", c, "UPDATE")
+        for c in (
+            "status",
+            "acknowledged_by_user_id",
+            "acknowledged_at",
+            "resolved_at",
+            "updated_at",
+        )
     ),
 }
 

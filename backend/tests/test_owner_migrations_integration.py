@@ -162,7 +162,7 @@ def test_0015_needs_btree_gist_and_says_so(superuser: Engine) -> None:
     assert version(superuser) == "0012"  # ek transaction: kuch bhi nahi laga
     provision(bootstrap_settings())  # extension wapas
     assert migrate(owner_settings()) == []
-    assert version(superuser) == "0015"
+    assert version(superuser) == "0016"  # migrate head tak jati hai
 
 
 def test_every_later_migration_can_go_back_to_exactly_0012(superuser: Engine) -> None:
