@@ -1,6 +1,6 @@
 # Architecture, trust boundaries and data flows
 
-This document describes the target system. Each part is marked **built** or **not built** as of migration 0008. Table details are in `DATABASE_DESIGN.md`.
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0009. Table details are in `DATABASE_DESIGN.md`.
 
 ## Style
 

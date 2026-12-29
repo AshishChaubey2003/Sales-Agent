@@ -20,7 +20,7 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/api/                         health and tenants endpoints
       app/database/                    engine, sessions, tenant context, audit, provisioning
       app/logging_config.py            JSON logs and secret redaction
-      migrations/                      Alembic migrations (0001 to 0008)
+      migrations/                      Alembic migrations (0001 to 0009)
       tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
@@ -168,7 +168,16 @@ Check it against the running stack (needs `KEYCLOAK_ADMIN_PASSWORD` in the shell
 - The user needs an active membership in an active tenant, and the role must hold the permission.
 - 401 means the token is missing or bad. 403 covers every other refusal, including a tenant that does not exist.
 - Suspending a membership takes effect on the next request.
-- No system roles are seeded, and no API manages members yet.
+- No API manages members yet, and no user gets a role automatically.
+
+| Permission | owner | admin | agent |
+|---|---|---|---|
+| `tenant.read` | yes | yes | yes |
+| `leads.read` | yes | yes | yes |
+| `tenant_settings.read` | yes | yes | no |
+| `tenant_settings.update` | yes | yes | no |
+| `members.read` | yes | yes | no |
+| `members.manage` | yes | no | no |
 
 To protect a new endpoint, put `tenant_id` in the path and add `Depends(require_permission("..."))` from `app/auth/authorization.py`.
 
