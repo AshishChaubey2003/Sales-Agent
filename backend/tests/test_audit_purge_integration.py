@@ -28,7 +28,20 @@ pytestmark = pytest.mark.skipif(
 APPEND_ONLY = "audit_events is append-only"
 
 # app_maintenance ke SAARE haq. Naya grant aaye to ye list jaan boojh kar badlo.
-TABLE_RIGHTS = {("app_maintenance", "audit_events", "DELETE")}
+TABLE_RIGHTS = {
+    ("app_maintenance", "audit_events", "DELETE"),
+    # 0016 (P4): purge doors delete these append-only / expiring rows.
+    *(
+        ("app_maintenance", t, "DELETE")
+        for t in (
+            "messages",
+            "conversation_summaries",
+            "handoff_events",
+            "lead_events",
+            "idempotency_keys",
+        )
+    ),
+}
 COLUMN_RIGHTS = {
     *(("tenants", c, "SELECT") for c in ("id", "status")),
     *(("tenant_settings", c, "SELECT") for c in ("tenant_id", "retention_audit_days")),
@@ -47,6 +60,75 @@ COLUMN_RIGHTS = {
             "detail",
         )
     ),
+    # 0016 (P4): retention needs the per-tenant message retention.
+    ("tenant_settings", "retention_messages_days", "SELECT"),
+    # conversations: read the cutoff columns, write the purged stub.
+    *(
+        ("conversations", c, "SELECT")
+        for c in (
+            "id",
+            "tenant_id",
+            "status",
+            "last_activity_at",
+            "expires_at",
+            "purged_at",
+        )
+    ),
+    *(
+        ("conversations", c, "UPDATE")
+        for c in (
+            "status",
+            "purged_at",
+            "ended_at",
+            "turn_lease_id",
+            "turn_lease_until",
+            "updated_at",
+        )
+    ),
+    *(
+        ("messages", c, "SELECT")
+        for c in ("id", "tenant_id", "conversation_id", "created_at")
+    ),
+    *(
+        ("conversation_summaries", c, "SELECT")
+        for c in ("id", "tenant_id", "conversation_id")
+    ),
+    *(("idempotency_keys", c, "SELECT") for c in ("id", "tenant_id", "expires_at")),
+    *(
+        ("leads", c, "SELECT")
+        for c in ("id", "tenant_id", "status", "created_at", "anonymized_at")
+    ),
+    *(
+        ("leads", c, "UPDATE")
+        for c in (
+            "status",
+            "anonymized_at",
+            "updated_at",
+            "name_ciphertext",
+            "email_ciphertext",
+            "phone_ciphertext",
+            "email_blind_index",
+            "phone_blind_index",
+            "key_id",
+            "blind_index_key_id",
+        )
+    ),
+    *(
+        ("lead_events", c, "SELECT")
+        for c in ("id", "tenant_id", "lead_id", "created_at")
+    ),
+    *(
+        ("lead_events", c, "INSERT")
+        for c in (
+            "tenant_id",
+            "lead_id",
+            "event_type",
+            "detail",
+            "actor_type",
+            "created_at",
+        )
+    ),
+    *(("handoff_events", c, "SELECT") for c in ("id", "tenant_id", "conversation_id")),
 }
 
 
