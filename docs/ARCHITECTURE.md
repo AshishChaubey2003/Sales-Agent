@@ -1,0 +1,89 @@
+# Architecture, trust boundaries and data flows
+
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0007. Table details are in `DATABASE_DESIGN.md`.
+
+## Style
+
+A modular monolith: one codebase, one PostgreSQL and three processes (API, voice, worker). No Kubernetes, Kafka, MongoDB, Jenkins or microservices without a measured need.
+
+```
+ Customer website                     Business staff
+   Widget (React)                       Admin dashboard (React)
+      | HTTPS / WebSocket / WebRTC         | HTTPS, OIDC login (Keycloak)
+======|====================================|============ boundary 1: internet
+      v                                    v
+   Nginx --------------------------------------
+      |                    |
+      v                    v
+   API process          Voice process (Pipecat)
+      |____ shared modules: auth, conversations, brain, tools, leads ____|
+      |                    |                         |
+      |                    |                    Worker process (Celery)
+======|====================|=========================|== boundary 2: data
+      v                    v                         v
+   PostgreSQL with RLS                     Redis: cache, limits, queue
+======================================================== boundary 3: vendors
+   LLM, STT, TTS, embeddings, calendar: only through adapters
+```
+
+Built today: the API process (health and tenants endpoints), PostgreSQL with RLS, and a Redis container that the API does not use yet.
+
+## Trust boundaries
+
+| Boundary | Not trusted | Check | Owner module | State |
+|---|---|---|---|---|
+| Customer browser to API | Tenant ID, message text, origin | Signed widget session, verified domain, rate limit | `app/auth`, `app/cache` | Not built |
+| Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Not built. A temporary admin token is used (`app/api/admin_auth.py`) |
+| API to PostgreSQL | Mistakes in application code | `app_runtime` role and forced RLS | `app/database`, migrations | Built |
+| API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Weak: the API can set the platform admin flag |
+| Migration step to database | Long-lived owner credentials in the API | Only the one-off `migrate` service gets them | `app/database/provision.py`, `compose.yaml` | Built |
+| Model to tools | Every model output | Schema, permission, business rule, idempotency | `app/tools` | Not built |
+| Documents to prompt | Text inside documents | Treated as data, never as instructions | `app/ai` | Not built |
+| System to vendors | Availability and data handling | Timeout, fallback, send only the needed data | `app/ai` adapters, `app/voice` | Not built |
+
+## Identity and authorization (decision D-07, 2026-12-29)
+
+- One Keycloak realm for all tenants.
+- Staff sign in with email and password.
+- Tenant owners and administrators must also use TOTP multi-factor authentication.
+- Keycloak says who the user is. PostgreSQL memberships, roles and permissions say what the user may do in which tenant.
+- A user is identified by the pair (issuer, subject).
+
+State: the identity tables are built (migration 0007). Keycloak, JWT validation and RBAC are not built.
+
+## Data flows (none of these is built)
+
+**Chat turn:** verify the session, set the tenant, store the customer message, run the sales brain, query SQL for facts or RAG for documents, check the evidence, answer with citations or abstain, store the answer.
+
+**Voice turn:** audio, speech detection, STT, the same brain with the same conversation ID, TTS. No database connection is held while waiting for a vendor. After an interruption only the spoken part is stored.
+
+**Document ingestion:** upload, validate, parse, chunk, embed, verify, then activate in one transaction. Only the active version can be searched.
+
+**Lead capture:** the customer confirms, the backend writes the consent row, inserts the lead in the same transaction with a foreign key to that consent, and writes an outbox event. The worker publishes it.
+
+## Threats
+
+| Threat | Control | State |
+|---|---|---|
+| One tenant reads another tenant's data | Forced RLS, composite tenant-aware keys, isolation tests | Built for existing tables |
+| Compromised API changes the schema | The API has no owner credentials | Built |
+| Compromised API acts as platform admin | Separate database role | Not built |
+| Secrets appear in logs | Redaction, no query strings in access logs | Built |
+| Audit history is altered | Append-only table with triggers | Built |
+| Login guessing and request floods | MFA for owners and admins, rate limiting | Not built |
+| Instructions hidden in documents or chat | Model proposes, backend authorizes | Not built |
+
+## Rules that do not change
+
+1. Prices, stock, hours, leads and appointments come from SQL, never from RAG.
+2. The model proposes and the backend authorizes.
+3. A client-supplied tenant ID is only a request until a membership or session proves it.
+4. Every tenant table has `tenant_id`, forced RLS and tenant-aware foreign keys.
+5. No lead without recorded consent.
+6. "Search failed" and "nothing found" are different answers.
+7. Business code never imports a vendor SDK.
+8. Migrations are the only way to change the schema.
+
+## Capacity
+
+200 or more concurrent sessions is a target. It has not been measured. No load test exists.
