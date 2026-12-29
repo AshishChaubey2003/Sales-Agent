@@ -11,7 +11,9 @@ RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home app
 
 COPY backend/requirements.lock ./requirements.lock
-RUN pip install -r requirements.lock
+# setuptools/wheel runtime me nahi chahiye; unke vendored packages me HIGH CVEs mile (Trivy).
+RUN pip install -r requirements.lock \
+    && pip uninstall -y setuptools wheel
 
 COPY backend/app ./app
 COPY backend/alembic.ini ./alembic.ini
