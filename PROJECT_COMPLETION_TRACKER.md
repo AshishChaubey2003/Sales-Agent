@@ -90,6 +90,21 @@ Merged as PR #34 (merge commit cb81b75, feature commit d50e3e9, 5 files) on 2026
 | Read path for system roles | NOT STARTED | tenants cannot see null-tenant roles; needs a decision before RBAC (P2-6) |
 | Tests and quality gates | VERIFIED (local) | pytest 124 passed, coverage 96.76 percent (floor 95), Ruff, Pyright and Bandit clean |
 
+## P2-4: Keycloak in local Compose
+
+Merged as PR #39 (merge commit 1975649, feature commits 9a30b9b and 17cfb10) on 2026-12-29. CI run links were not captured. On the first commit, "Lint, types, tests, audit", "Docker image build" and "Compose integration test" passed and "Secret scan (gitleaks)" failed on two false positives, fixed by 17cfb10. The job results of the final run were not captured.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Keycloak 26.8.4 behind the `auth` profile with its own database | VERIFIED | Compose integration test on 9a30b9b; healthy on the owner's Windows machine |
+| Realm export without users, passwords or keys; import into an empty database | VERIFIED | compose tests and scripts/keycloak_smoke.sh in CI |
+| TOTP required for the `mfa-required` role | VERIFIED (sandbox) | real login flow against Keycloak 26.8.4 with its embedded database |
+| Gitleaks ignore for the JDBC address | INFO | .gitleaksignore holds two fingerprints tied to commit 9a30b9b |
+| Changing a password in .env after the first start | INFO | existing database and admin passwords do not change; hit locally and fixed without deleting volumes |
+| Giving `mfa-required` to owners and administrators | NOT STARTED | manual; Keycloak does not know the PostgreSQL memberships |
+| MFA evidence (acr or amr) checked by the API | NOT STARTED | test tokens had no amr claim; handle in P2-5 and P2-6 |
+| Production mode (TLS, secret management) | NOT STARTED | local development only |
+
 ## P0-1 and P0-2: documentation
 
 Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37 (merge commit be916d2, commit a263b8a). CI run links and job results for these two pull requests were not captured, so none are recorded.
@@ -120,7 +135,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | GET /tenants (list) | DEFERRED | needs a platform admin read path; tenants table has no RLS yet |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
-| Keycloak, OIDC, JWT, RBAC | NOT STARTED | the platform admin token is a temporary stand-in |
+| Keycloak, OIDC, JWT, RBAC | IN PROGRESS | Keycloak and realm done (P2-4); JWT validation and RBAC not started; the platform admin token is a temporary stand-in |
 | Database design review decisions | VERIFIED | owner decided on 2026-12-22: lead references its granted consent (no lead without consent), message content field-encrypted with keys outside PostgreSQL, retention defaults (leads 365 days, outbox 7 days, idempotency 24 hours, webhooks 30 days). Recorded in DATABASE_DESIGN.md sections 1, 7, 14, 15, 19 |
 | Consent records legal retention | BLOCKED | needs legal review; consent rows stay immutable with no auto-purge until decided |
 | DATABASE_DESIGN.md diagrams render on GitHub | IN PROGRESS | one attempt showed a browser error, not confirmed after a refresh |
