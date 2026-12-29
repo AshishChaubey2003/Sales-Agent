@@ -125,7 +125,6 @@ work="$(mktemp -d)"
 rows > "$work/rows.before"; schema > "$work/schema.before"; acl > "$work/acl.before"
 
 python -m app.database.provision
-python -m app.database.migrate
 rows > "$work/rows.after"; schema > "$work/schema.after"
 expect "0012 keeps every row" "$(diff "$work/rows.before" "$work/rows.after")" ""
 changed="$(diff "$work/schema.before" "$work/schema.after" | grep '^[<>]' \
@@ -168,7 +167,6 @@ expect "rollback removes both roles" \
   "$(q "select count(*) from pg_roles where rolname in ('app_owner', 'app_maintenance')")" "0"
 
 python -m app.database.provision
-python -m app.database.migrate
 schema > "$work/schema.again"
 expect "upgrading again gives the same result" "$(diff "$work/schema.after" "$work/schema.again")" ""
 
@@ -188,6 +186,16 @@ if PGPASSWORD="$APP_OWNER_PASSWORD" pg_dump -h "$POSTGRES_HOST" -p "${POSTGRES_P
   echo "FAIL: app_owner made a backup although RLS hides rows" >&2; exit 1
 fi
 echo "ok: a backup as app_owner is refused instead of being incomplete"
+
+# 0013 aur aage: app_owner chalata hai, aur har migration theek 0012 par laut sake.
+q "delete from tenant_settings where tenant_id = (select id from tenants where slug = 'own-a')" >/dev/null
+python -m app.database.migrate
+expect "0013 gives every tenant exactly one settings row" \
+  "$(q "select (select count(*) from tenants) || ',' || (select count(*) from tenant_settings)")" "2,2"
+python -m alembic downgrade 0012
+expect "after going back the database code equals 0012" \
+  "$(python -m app.database.fingerprint | diff - app/database/fingerprint_0012.txt)" ""
+python -m app.database.migrate
 
 # Agle tests ke liye khaali database.
 q "delete from tenants" >/dev/null

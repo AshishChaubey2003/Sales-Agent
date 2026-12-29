@@ -27,4 +27,10 @@ expect "duplicate slug returns 409" \
   "$(code -X POST -H "$hdr_json" -H "X-Admin-Token: $PLATFORM_ADMIN_TOKEN" -d "$body" "$BASE/tenants")" 409
 expect "GET /tenants/<slug> returns tenant" \
   "$(code -H "X-Admin-Token: $PLATFORM_ADMIN_TOKEN" "$BASE/tenants/$slug")" 200
+expect "GET /tenants lists tenants" \
+  "$(code -H "X-Admin-Token: $PLATFORM_ADMIN_TOKEN" "$BASE/tenants?limit=5")" 200
+for status in suspended active; do
+  expect "PATCH /tenants/<slug> sets $status" \
+    "$(code -X PATCH -H "$hdr_json" -H "X-Admin-Token: $PLATFORM_ADMIN_TOKEN" -d "{\"status\":\"$status\"}" "$BASE/tenants/$slug")" 200
+done
 echo "compose smoke test passed"

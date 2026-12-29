@@ -20,7 +20,7 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/api/                         health and tenants endpoints
       app/database/                    engine, sessions, tenant context, audit, provisioning
       app/logging_config.py            JSON logs and secret redaction
-      migrations/                      Alembic migrations (0001 to 0012)
+      migrations/                      Alembic migrations (0001 to 0013)
       tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
@@ -143,7 +143,14 @@ Passwords are never stored in Git. Generate random, different values and keep th
 
 ## Tenants API (temporary admin token)
 
-`POST /tenants` and `GET /tenants/{slug}` need the header `X-Admin-Token` to match `PLATFORM_ADMIN_TOKEN` in `.env`. If the token is not configured the endpoints return 503, and a wrong token returns 401. This is a stand-in until Keycloak.
+| Endpoint | What it does |
+|---|---|
+| `POST /tenants` | Creates the tenant, its default settings and an audit event together |
+| `GET /tenants` | Lists tenants by slug. `limit` (1 to 100, default 50), `status`, and `after` for the next page: send back `next_after` |
+| `GET /tenants/{slug}` | One tenant |
+| `PATCH /tenants/{slug}` | Sets `status` to `active` or `suspended`. Suspending stops access on the next request. A deleted tenant gives 409 |
+
+They need the header `X-Admin-Token` to match `PLATFORM_ADMIN_TOKEN` in `.env`. If the token is not configured the endpoints return 503, and a wrong token returns 401. This is a stand-in until Keycloak.
 
 These endpoints connect as `app_platform`. If `APP_PLATFORM_PASSWORD` is missing or wrong they return 503, and the rest of the API keeps working. After setting or changing it:
 
@@ -179,7 +186,13 @@ Check it against the running stack (needs `KEYCLOAK_ADMIN_PASSWORD` in the shell
 
 ## Authorization
 
-`GET /tenants/{tenant_id}/settings` is the first endpoint that checks a permission (`tenant_settings.read`).
+| Endpoint | Permission |
+|---|---|
+| `GET /tenants/{tenant_id}/settings` | `tenant_settings.read` |
+| `PATCH /tenants/{tenant_id}/settings` | `tenant_settings.update` |
+
+`PATCH` changes only the fields sent: `default_language` and the retention days for messages, widget sessions, AI traces and voice events (1 to 3650). Every change is audited with the old and new value. `retention_audit_days` and `voice_recording_enabled` cannot be changed through the API.
+
 
 - The token's `(issuer, sub)` must match a row in `users`. Users are never created automatically.
 - The user needs an active membership in an active tenant, and the role must hold the permission.
