@@ -217,27 +217,28 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 
 ## P3-1 PR B, C and D: business data API and agent read model
 
-In review, not merged. One consolidated delivery, approved by the owner on 2026-12-30. No new migration: 0015 already holds the schema.
+Merged as PR #64 (merge commit 927b1f6, feature commit b89f2a5, 21 files, one consolidated delivery approved by the owner on 2026-12-30). GitHub CI, read through the GitHub API: all four jobs passed on b89f2a5 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52607332803) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52608183950). No new migration: 0015 already holds the schema.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Business profile: `GET`, `PUT`, currency, IANA timezone, contact validation | IN PROGRESS | tests/test_business_api_integration.py; tests/test_business_validation.py |
-| Business hours: `GET`, `PUT` all seven days in one transaction, `GET /status` | IN PROGRESS | integration tests; upsert keeps the week whole |
-| Timezone and summer-time behaviour | IN PROGRESS | tests/test_business_opening.py (Dublin DST change, Kolkata weekday) and an integration test |
-| Products and services: list, create, read, patch, archive, no DELETE route | IN PROGRESS | integration tests, including `DELETE` answering 405 |
-| `availability_updated_at` moves only when availability or stock changes | IN PROGRESS | integration test |
-| Duplicate SKU and service name answer 409 | IN PROGRESS | integration tests, also on `PATCH` |
-| Prices: multi-currency, list and discount, Decimal only, history kept | IN PROGRESS | integration tests; amounts travel as strings |
-| `PATCH` touches only `valid_to`; amount and currency are refused | IN PROGRESS | integration test (422 for amount, currency, price_type) |
-| Overlapping periods refused, concurrent creation safe | IN PROGRESS | integration tests, five parallel writes give one 201 and four 409 |
-| Read model: `effective_price`, `is_open_now`, `catalog`, `business_hours` | IN PROGRESS | app/business/queries.py; direct tests on a real session |
-| Read model never crosses tenants and never writes | IN PROGRESS | integration tests with two tenants and a no-tenant session |
-| Prices, stock and hours come from SQL; missing data says so | IN PROGRESS | `price: null`, `reason` tests; descriptions carried through as data |
-| Permission matrix per endpoint, denials recorded | IN PROGRESS | parametrised owner/admin/agent test; `security_events` row for a denied write |
-| Audit row per successful write, none for failed writes | IN PROGRESS | integration tests for each resource and for database-level failures |
-| Timestamps in responses are always UTC | IN PROGRESS | integration test with a `+05:30` input |
-| Compose stack with a real Keycloak token | IN PROGRESS | scripts/auth_smoke.py business flow; scripts/compose_smoke.sh route checks |
-| On the owner's Windows machine | NOT STARTED | needs 0015 locally first (separate approval) |
+| Business profile: `GET`, `PUT`, currency, IANA timezone, contact validation | VERIFIED | tests/test_business_api_integration.py; tests/test_business_validation.py |
+| Business hours: `GET`, `PUT` all seven days in one transaction, `GET /status` | VERIFIED | integration tests; upsert keeps the week whole |
+| Timezone and summer-time behaviour | VERIFIED | tests/test_business_opening.py (Dublin DST change, Kolkata weekday) and an integration test |
+| Products and services: list, create, read, patch, archive, no DELETE route | VERIFIED | integration tests, including `DELETE` answering 405 |
+| `availability_updated_at` moves only when availability or stock changes | VERIFIED | integration test |
+| Duplicate SKU and service name answer 409 | VERIFIED | integration tests, also on `PATCH` |
+| Prices: multi-currency, list and discount, Decimal only, history kept | VERIFIED | integration tests; amounts travel as strings |
+| `PATCH` touches only `valid_to`; amount and currency are refused | VERIFIED | integration test (422 for amount, currency, price_type) |
+| Overlapping periods refused, concurrent creation safe | VERIFIED | integration tests, five parallel writes give one 201 and four 409 |
+| Read model: `effective_price`, `is_open_now`, `catalog`, `business_hours` | VERIFIED | app/business/queries.py; direct tests on a real session |
+| Read model never crosses tenants and never writes | VERIFIED | integration tests with two tenants and a no-tenant session |
+| Prices, stock and hours come from SQL; missing data says so | VERIFIED | `price: null`, `reason` tests; descriptions carried through as data |
+| Permission matrix per endpoint, denials recorded | VERIFIED | parametrised owner/admin/agent test; `security_events` row for a denied write |
+| Audit row per successful write, none for failed writes | VERIFIED | integration tests for each resource and for database-level failures |
+| Timestamps in responses are always UTC | VERIFIED | integration test with a `+05:30` input |
+| Compose stack with a real Keycloak token | VERIFIED | scripts/auth_smoke.py business flow; scripts/compose_smoke.sh route checks |
+| Tests and quality gates | VERIFIED | pytest 700 passed, coverage 98.51 percent (floor 95) in CI; Ruff, Pyright, Bandit, pip-audit, Gitleaks and Trivy clean; scripts/check_migrations.sh passed |
+| On the owner's Windows machine | NOT STARTED | needs `db-bootstrap` and 0015 locally first (separate approval) |
 
 ## P3-1 PR A: business data schema (migration 0015)
 
