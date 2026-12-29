@@ -180,7 +180,7 @@ Scope decided by the owner on 2026-12-29 (option A): authenticated 403 denials o
 | Tests and quality gates | VERIFIED (local) | pytest 260 passed, coverage 98.24 percent (floor 95), Ruff, Pyright, Bandit, pip-audit and Gitleaks clean |
 | Identity of a denied user without a row in `users` | NOT STARTED | `user_id` is null; the token's subject is not stored |
 | Reading events and retention purge | NOT STARTED | only the owner role can read them |
-| Migration 0011 on the owner's Windows machine | NOT STARTED | needs the migrate service |
+| Migration 0011 on the owner's Windows machine | VERIFIED | owner's terminal output on 2026-12-29: `alembic_version` was 0011 |
 
 ## P2-7b: non-superuser schema owner
 
@@ -194,7 +194,7 @@ Merged as PR #52 (merge commit e9be824, head commit 646de7d, 37 files) on 2026-1
 | Rollback, repeated upgrade, backup and restore | VERIFIED | scripts/check_migrations.sh; scripts/owner_rollback_smoke.sh on `postgres:16-alpine` in the Compose job |
 | Separate `db-bootstrap` and `migrate`; API has neither password | VERIFIED | tests/test_compose_security.py and the Compose job |
 | Tests and quality gates | VERIFIED | pytest 363 passed, coverage 97.15 percent (floor 95) in CI |
-| On the owner's Windows machine | NOT STARTED | needs separate approval, a backup and `APP_OWNER_PASSWORD` |
+| On the owner's Windows machine | VERIFIED | approved by the owner; terminal output on 2026-12-29: backup restored into a throwaway container with an identical dump checksum (26 rows), 0012 applied, data checksum before and after identical, 10 tables owned by `app_owner`, `persist_check` left with `app_user`, API healthy, admin endpoint returned 404 (Tenant not found) |
 | Audit data safe from `app_owner` | DEFERRED | accepted limit: it can disable triggers through schema changes |
 | Removing `X-Admin-Token` | NOT STARTED | separate item; needs a Keycloak platform-admin login |
 
