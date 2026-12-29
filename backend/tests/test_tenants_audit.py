@@ -52,7 +52,7 @@ class RecordingSession:
 def make_settings() -> Settings:
     settings = Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]
-        postgres_password=SecretStr("x"),
+        app_runtime_password=SecretStr("x"),
     )
     settings.platform_admin_token = SecretStr(TOKEN)
     return settings

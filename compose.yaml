@@ -13,8 +13,6 @@ services:
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
-      POSTGRES_USER: ${POSTGRES_USER:-app_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in .env}
@@ -25,6 +23,31 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Sirf migrations aur runtime role ka password. Owner credentials sirf yahan hain.
+  # Chalane ke liye: docker compose --profile migrate run --rm migrate
+  migrate:
+    profiles: ["migrate"]
+    image: voice-sales-agent-api:dev
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+    restart: "no"
+    command: ["python", "-m", "app.database.provision"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in .env}
+    depends_on:
+      postgres:
         condition: service_healthy
     cap_drop:
       - ALL

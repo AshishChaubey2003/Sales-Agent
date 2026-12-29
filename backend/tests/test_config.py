@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import MigrationSettings, Settings
 
 
 def make_settings() -> Settings:
@@ -9,24 +9,68 @@ def make_settings() -> Settings:
     return Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
-def test_missing_password_raises_error(monkeypatch: pytest.MonkeyPatch) -> None:
+def make_migration_settings() -> MigrationSettings:
+    return MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+
+
+def test_runtime_settings_load_without_owner_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # API process ke paas owner user/password hai hi nahi.
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    monkeypatch.delenv("POSTGRES_USER", raising=False)
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    settings = make_settings()
+    assert not hasattr(settings, "postgres_password")
+    assert not hasattr(settings, "postgres_user")
+    assert settings.app_runtime_password is not None
+
+
+def test_runtime_settings_ignore_owner_env_vars(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Galti se owner password environment me ho, tab bhi Settings use hold nahi karti.
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    assert "owner-secret" not in repr(make_settings().model_dump())
+
+
+def test_migration_settings_require_owner_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
     with pytest.raises(ValidationError):
-        make_settings()
+        make_migration_settings()
 
 
 def test_values_are_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "test-password")
     monkeypatch.setenv("POSTGRES_HOST", "postgres")
     monkeypatch.setenv("POSTGRES_PORT", "5433")
-    settings = make_settings()
+    settings = make_migration_settings()
     assert settings.postgres_host == "postgres"
     assert settings.postgres_port == 5433
     assert settings.postgres_password.get_secret_value() == "test-password"
+    assert make_settings().postgres_port == 5433
 
 
 def test_password_is_hidden_when_printed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "test-password")
-    settings = make_settings()
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    settings = make_migration_settings()
     assert "test-password" not in repr(settings)
+    assert "runtime-secret" not in repr(settings)
     assert str(settings.postgres_password) == "**********"
+
+
+def test_get_settings_is_cached_and_needs_no_owner_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.database.dependencies import get_settings
+
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    get_settings.cache_clear()
+    try:
+        assert get_settings() is get_settings()
+    finally:
+        get_settings.cache_clear()

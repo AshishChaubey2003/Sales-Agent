@@ -74,11 +74,8 @@ jobs:
           -r requirements-security.txt &&
           python -m bandit -q -c pyproject.toml -r app
 
-      - name: Set runtime role password
-        run: >-
-          PGPASSWORD="$POSTGRES_PASSWORD" psql -h localhost -U app_user
-          -d voice_sales_agent
-          -c "ALTER ROLE app_runtime PASSWORD '${APP_RUNTIME_PASSWORD}'"
+      - name: Provision runtime role (migrations and runtime password)
+        run: python -m app.database.provision
 
       - name: Pytest
         run: python -m pytest --cov --cov-report=term-missing  # fail_under in pyproject.toml
@@ -143,17 +140,19 @@ jobs:
       - name: Start database and cache
         run: docker compose up -d --wait postgres redis
 
-      - name: Run migrations (owner role)
-        run: docker compose run --rm --no-deps api alembic upgrade head
-
-      - name: Set runtime role password
-        run: >-
-          docker compose exec -T -e PGPASSWORD="$POSTGRES_PASSWORD" postgres
-          psql -U app_user -d voice_sales_agent
-          -c "ALTER ROLE app_runtime PASSWORD '${APP_RUNTIME_PASSWORD}'"
+      - name: Provision (migrate service - migrations and runtime password)
+        run: docker compose --profile migrate run --rm migrate
 
       - name: Build and start API
         run: docker compose up -d --build --wait api
+
+      - name: API container has no owner credentials
+        run: |
+          if docker compose exec -T api env | grep -qE '^POSTGRES_(USER|PASSWORD)='; then
+            echo "api container still has owner credentials" >&2
+            exit 1
+          fi
+          echo "ok: no owner credentials in api container"
 
       - name: Smoke test
         run: bash scripts/compose_smoke.sh

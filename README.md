@@ -110,12 +110,17 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 
 ## Database, migrations and roles
 
-Two Postgres roles are used. `app_user` (owner) runs migrations only. `app_runtime` is what the API connects with, and Row-Level Security applies to it. The API refuses to start a database connection without `APP_RUNTIME_PASSWORD`, so it never falls back to the owner role.
+Two Postgres roles are used. `app_user` (owner) runs migrations only, and its credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`) are given only to the one-off `migrate` service, never to the `api` service. `app_runtime` is what the API connects with, and Row-Level Security applies to it. The API refuses to open a database connection without `APP_RUNTIME_PASSWORD`, so it never falls back to the owner role.
 
-    docker compose exec api alembic upgrade head
-    docker compose exec api alembic current
+Apply migrations and set the runtime role password with one command:
 
-The `app_runtime` password is never stored in Git. Generate a random one, set it with `ALTER ROLE`, and keep it in `.env` as `APP_RUNTIME_PASSWORD` (see `.env.example`).
+    docker compose --profile migrate run --rm migrate
+
+The `migrate` service runs `alembic upgrade head`, sets the `app_runtime` password from `APP_RUNTIME_PASSWORD`, and checks that the role is NOSUPERUSER and NOBYPASSRLS. It is safe to run again (also use it to rotate the runtime password). It stops with an error if `POSTGRES_PASSWORD` or `APP_RUNTIME_PASSWORD` is missing, or if both are the same value. Neither password is printed.
+
+`docker compose exec api alembic ...` no longer works, because the API container has no owner credentials. To see the current migration, run `docker compose --profile migrate run --rm migrate alembic current`.
+
+Both passwords are never stored in Git. Generate random, different values and keep them in `.env` (see `.env.example`).
 
 ## Tenants API (temporary admin token)
 
