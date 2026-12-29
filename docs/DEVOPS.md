@@ -75,6 +75,19 @@ Run as the superuser. A dump as `app_owner` stops with an error, because RLS hid
 
 Restore into a new, empty database or volume, never over the old one: first the roles, then `pg_restore`, then run `db-bootstrap` (it also installs `btree_gist`, which the restored `product_prices` constraint needs; `pg_restore` recreates the extension itself when the roles exist). It sets passwords again; the dump does not contain database-level CONNECT grants, which every role currently has through PostgreSQL's default.
 
+## Applying migrations one step at a time
+
+`migrate` runs as `app_owner` and upgrades to `head` unless you give it a target:
+
+    docker compose --profile migrate run --rm migrate python -m app.database.migrate --target 0015
+
+- Without `--target` it goes to `head`, as before. With it, it stops at that revision; run it again without `--target` (or with the next revision) to continue.
+- Every check still runs for every target: the owner login, "the core tables belong to `app_owner`" before the first step, the migration guard on each step, and "no new object with another owner" afterwards.
+- A target below the current revision does nothing. It never downgrades; use the rollback commands in this document for that.
+- An unknown revision stops with `migration failed: ...` and changes nothing.
+- Rebuild the image first (`docker compose build api`): the image holds the migrations, so an old image does not know newer revisions or this option. Take a backup before each step.
+- Do not use `alembic upgrade <revision>` inside the container for this. It skips the ownership checks above.
+
 ## Rolling back migration 0012
 
 Only this command, not plain Alembic:
