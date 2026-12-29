@@ -92,6 +92,20 @@ class BootstrapSettings(BaseSettings):
     # app_owner ka password: tables ka owner, 0012 ke baad ki migrations.
     app_owner_password: SecretStr | None = None
 
+    # app_maintenance ka password (audit purge). Khaali ho to us role ka login band.
+    app_maintenance_password: SecretStr | None = None
+
+    model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
+
+
+class MaintenanceSettings(BaseSettings):
+    """Audit purge (`audit-purge`) ki settings. Sirf app_maintenance ka password."""
+
+    postgres_db: str = "voice_sales_agent"
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    app_maintenance_password: SecretStr | None = None
+
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
 
 

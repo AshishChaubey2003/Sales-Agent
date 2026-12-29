@@ -28,6 +28,7 @@ from app.database.session import (
 )
 from app.database.tenant_context import set_tenant
 from app.main import app
+from tests.conftest import maintenance_role_parked
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("INTEGRATION_DB") != "1",
@@ -446,18 +447,19 @@ def old_database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
         conn.exec_driver_sql("DROP DATABASE IF EXISTS p210_test WITH (FORCE)")
         conn.exec_driver_sql("CREATE DATABASE p210_test")
     monkeypatch.setenv("POSTGRES_DB", "p210_test")
-    provision(bootstrap_settings())
-    engine = create_engine(build_database_url(bootstrap_settings()))
-    with engine.begin() as conn:
-        conn.exec_driver_sql(
-            "INSERT INTO tenants (slug, name) VALUES ('none', 'x'), ('own', 'x');"
-            "INSERT INTO tenant_settings (tenant_id, retention_messages_days) "
-            "SELECT id, 77 FROM tenants WHERE slug = 'own'"
-        )
-    yield engine
-    engine.dispose()
-    with admin.connect() as conn:
-        conn.exec_driver_sql("DROP DATABASE p210_test WITH (FORCE)")
+    with maintenance_role_parked(admin):
+        provision(bootstrap_settings())
+        engine = create_engine(build_database_url(bootstrap_settings()))
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "INSERT INTO tenants (slug, name) VALUES ('none', 'x'), ('own', 'x');"
+                "INSERT INTO tenant_settings (tenant_id, retention_messages_days) "
+                "SELECT id, 77 FROM tenants WHERE slug = 'own'"
+            )
+        yield engine
+        engine.dispose()
+        with admin.connect() as conn:
+            conn.exec_driver_sql("DROP DATABASE p210_test WITH (FORCE)")
     admin.dispose()
 
 

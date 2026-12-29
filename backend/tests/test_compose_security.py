@@ -132,3 +132,19 @@ def test_no_proxy_is_trusted_by_default() -> None:
     dockerfile = (root / "infra/docker/Dockerfile").read_text(encoding="utf-8")
     assert "FORWARDED_ALLOW_IPS: ${TRUSTED_PROXY_IPS:-}\n" in compose
     assert "FORWARDED_ALLOW_IPS=\n" in dockerfile
+
+
+def test_maintenance_password_only_for_bootstrap_and_audit_purge() -> None:
+    services = load_services()
+    holders = {
+        name
+        for name, service in services.items()
+        if "APP_MAINTENANCE_PASSWORD" in service.get("environment", {})
+    }
+    assert holders == {"db-bootstrap", "audit-purge"}
+    purge = services["audit-purge"]
+    assert purge["profiles"] == ["maintenance"]
+    passwords = {v for v in purge["environment"] if "PASSWORD" in v}
+    assert passwords == {"APP_MAINTENANCE_PASSWORD"}
+    # Default sirf ginti; delete ke liye --apply alag se likhna padta hai.
+    assert purge["command"] == ["python", "-m", "app.database.purge_audit"]

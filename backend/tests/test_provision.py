@@ -1,12 +1,18 @@
+from types import SimpleNamespace
+from typing import Any
+
 import pytest
+from psycopg import sql
 
 from app.config import BootstrapSettings
 from app.database.provision import (
     ProvisionError,
     check_credentials,
+    check_maintenance_password,
     check_owner_password,
     check_platform_password,
     main,
+    set_passwords,
     validate_role_flags,
 )
 
@@ -195,3 +201,66 @@ def test_rollback_flag_runs_only_the_rollback(
     assert calls == ["rollback_owner"]
     assert main(["--something-else"]) == 2
     assert calls == ["rollback_owner"]
+
+
+@pytest.mark.parametrize(
+    "reused", ["owner-secret", "runtime-secret", "platform-secret", "schema-secret"]
+)
+def test_maintenance_password_must_differ_from_the_others(
+    monkeypatch: pytest.MonkeyPatch, reused: str
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    monkeypatch.setenv("APP_PLATFORM_PASSWORD", "platform-secret")
+    monkeypatch.setenv("APP_OWNER_PASSWORD", "schema-secret")
+    monkeypatch.setenv("APP_MAINTENANCE_PASSWORD", reused)
+    with pytest.raises(ProvisionError, match="must differ") as info:
+        check_maintenance_password(make_settings())
+    assert reused not in str(info.value)
+
+
+def test_maintenance_password_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_MAINTENANCE_PASSWORD", "")
+    assert check_maintenance_password(make_settings()) is None
+    monkeypatch.setenv("APP_MAINTENANCE_PASSWORD", "maintenance-secret")
+    assert check_maintenance_password(make_settings()) == "maintenance-secret"
+
+
+def test_only_the_maintenance_role_may_be_without_login() -> None:
+    validate_role_flags(FakeRow(False, False, False), maintenance=True)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(ProvisionError, match="NOSUPERUSER"):
+        validate_role_flags(FakeRow(True, False, False), maintenance=True)  # pyright: ignore[reportArgumentType]
+
+
+class FakeConnection:
+    """set_passwords ke liye: ALTER ROLE statements pakadta hai."""
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+        self.connection = SimpleNamespace(driver_connection=self)
+        self._unsafe_checked = False
+
+    def execute(self, statement: object, params: object = None) -> Any:
+        if isinstance(statement, sql.Composed):
+            self.statements.append(statement.as_string(None))
+            return None
+        if params:
+            return SimpleNamespace(
+                one_or_none=lambda: FakeRow(
+                    False, False, params != {"r": "app_maintenance"}
+                )
+            )
+        return SimpleNamespace(scalars=lambda: [])
+
+
+def test_maintenance_login_follows_the_password() -> None:
+    conn = FakeConnection()
+    set_passwords(conn, {"app_runtime": "r1", "app_maintenance": "m1"})  # pyright: ignore[reportArgumentType]
+    assert conn.statements == [
+        "ALTER ROLE \"app_runtime\" PASSWORD 'r1'",
+        "ALTER ROLE \"app_maintenance\" LOGIN PASSWORD 'm1'",
+    ]
+    conn = FakeConnection()
+    set_passwords(conn, {"app_maintenance": None})  # pyright: ignore[reportArgumentType]
+    assert conn.statements == ['ALTER ROLE "app_maintenance" NOLOGIN PASSWORD NULL']

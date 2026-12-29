@@ -1,8 +1,9 @@
 import pytest
 
-from app.config import BootstrapSettings, Settings
+from app.config import BootstrapSettings, MaintenanceSettings, Settings
 from app.database.session import (
     build_database_url,
+    build_maintenance_database_url,
     build_runtime_database_url,
     create_db_engine,
 )
@@ -66,3 +67,20 @@ def test_runtime_url_fails_without_runtime_password(
     monkeypatch.delenv("APP_RUNTIME_PASSWORD", raising=False)
     with pytest.raises(ValueError):
         build_runtime_database_url(make_settings())
+
+
+def test_maintenance_url_uses_maintenance_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_MAINTENANCE_PASSWORD", "m-secret")
+    settings = MaintenanceSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    url = build_maintenance_database_url(settings)
+    assert url.username == "app_maintenance"
+    assert url.password == "m-secret"
+
+
+def test_maintenance_url_fails_without_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_MAINTENANCE_PASSWORD", "")
+    settings = MaintenanceSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    with pytest.raises(ValueError, match="APP_MAINTENANCE_PASSWORD"):
+        build_maintenance_database_url(settings)

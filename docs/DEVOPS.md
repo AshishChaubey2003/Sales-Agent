@@ -11,7 +11,7 @@ Decisions and workflow for the Part 1 foundation.
 | Docker image | Single-stage `python:3.11-slim` | No compiled dependencies yet, so multi-stage adds complexity without benefit. Revisit when heavy libraries arrive |
 | Image contents | Runtime lock only | Dev tools (Ruff, Pytest) stay out of the image |
 | Container user | Non-root (uid 10001) | Limits damage if the app is compromised |
-| Compose | api, postgres, redis | Postgres holds the data, Redis holds the rate limit counters |
+| Compose | api, postgres, redis; one-off db-bootstrap, migrate, audit-purge | Postgres holds the data, Redis holds the rate limit counters |
 | Host ports | Only the API is published (default 8001) | Database and cache are not reachable from outside Docker |
 | CI | GitHub Actions, `contents: read` only | Least privilege, no deploy, no registry push |
 
@@ -53,6 +53,10 @@ Quality tools run on Windows from `backend` using the virtual environment:
     .\.venv\Scripts\python.exe -m pip_audit -r requirements-dev.lock
 
 After changing dependencies in `pyproject.toml`, regenerate the lock files (see README) and rebuild: `docker compose up -d --build`.
+
+## Audit purge (manual)
+
+`docker compose --profile maintenance run --rm audit-purge` shows how many `audit_events` rows per tenant are older than the tenant's retention (at least 365 days). Add `python -m app.database.purge_audit --apply` to delete them. Run it by hand, for example monthly; there is no scheduler. The job needs only `APP_MAINTENANCE_PASSWORD`, which must differ from the other passwords. Take a backup first if in doubt: a deleted audit row cannot be recreated.
 
 ## Database backup and restore
 

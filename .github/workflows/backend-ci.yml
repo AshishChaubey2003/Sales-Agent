@@ -29,6 +29,7 @@ jobs:
       APP_RUNTIME_PASSWORD: ci-runtime-password
       APP_PLATFORM_PASSWORD: ci-platform-password
       APP_OWNER_PASSWORD: ci-schema-owner-password
+      APP_MAINTENANCE_PASSWORD: ci-maintenance-password
       INTEGRATION_DB: "1"
       INTEGRATION_REDIS: "1"
     services:
@@ -144,7 +145,8 @@ jobs:
       - name: Generate throwaway secrets
         run: |
           for name in POSTGRES_PASSWORD APP_RUNTIME_PASSWORD \
-                      APP_PLATFORM_PASSWORD APP_OWNER_PASSWORD PLATFORM_ADMIN_TOKEN \
+                      APP_PLATFORM_PASSWORD APP_OWNER_PASSWORD APP_MAINTENANCE_PASSWORD \
+                      PLATFORM_ADMIN_TOKEN \
                       KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_DB_PASSWORD; do
             value="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
             echo "::add-mask::$value"
@@ -167,9 +169,9 @@ jobs:
       - name: Build and start API
         run: docker compose up -d --build --wait api
 
-      - name: API container has no superuser or schema owner credentials
+      - name: API container has no superuser, schema owner or maintenance credentials
         run: |
-          if docker compose exec -T api env | grep -qE '^(POSTGRES_(USER|PASSWORD)|APP_OWNER_PASSWORD)='; then
+          if docker compose exec -T api env | grep -qE '^(POSTGRES_(USER|PASSWORD)|APP_OWNER_PASSWORD|APP_MAINTENANCE_PASSWORD)='; then
             echo "api container has database owner credentials" >&2
             exit 1
           fi
@@ -203,6 +205,9 @@ jobs:
 
       - name: Rate limits, Retry-After and Redis outage
         run: bash scripts/rate_limit_smoke.sh
+
+      - name: Audit purge on the Compose stack
+        run: bash scripts/audit_purge_smoke.sh
 
       # Aakhir me, kyunki ye database ko 0011 par le jaakar wapas laata hai.
       - name: Backup, restore and owner rollback on the Compose stack

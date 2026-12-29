@@ -64,6 +64,7 @@ services:
       # Khaali ho to service khud saaf error deti hai. Yahan ":?" lagate to
       # iske bina `docker compose up api` bhi ruk jata.
       APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:-}
+      APP_MAINTENANCE_PASSWORD: ${APP_MAINTENANCE_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -87,6 +88,30 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
       APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Purane audit_events hatana, app_maintenance ke saath. Bina --apply sirf ginti.
+  # Dekhne ke liye: docker compose --profile maintenance run --rm audit-purge
+  # Hatane ke liye: docker compose --profile maintenance run --rm audit-purge python -m app.database.purge_audit --apply
+  audit-purge:
+    profiles: ["maintenance"]
+    image: voice-sales-agent-api:dev
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+    restart: "no"
+    command: ["python", "-m", "app.database.purge_audit"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      APP_MAINTENANCE_PASSWORD: ${APP_MAINTENANCE_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
