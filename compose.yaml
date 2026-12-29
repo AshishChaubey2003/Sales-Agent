@@ -17,6 +17,10 @@ services:
       POSTGRES_PORT: "5432"
       APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in .env}
       PLATFORM_ADMIN_TOKEN: ${PLATFORM_ADMIN_TOKEN:-}
+      # Issuer browser wala address, JWKS Docker network wala.
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-8080}/realms/sales-agent
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/sales-agent/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: sales-agent-api
       REDIS_HOST: redis
       REDIS_PORT: "6379"
     depends_on:

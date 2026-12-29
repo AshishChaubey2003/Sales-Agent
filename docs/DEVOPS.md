@@ -31,6 +31,7 @@ Decisions and workflow for the Part 1 foundation.
 - Keycloak has its own Postgres and volume `keycloak_db_data`. It never touches `postgres_data`.
 - The realm is imported from `infra/keycloak/realm-export.json` only if it does not exist yet.
 - MFA: users with the realm role `mfa-required` must use TOTP (flow `browser-mfa`). Assigning the role is manual until the API manages users.
+- The API gets `KEYCLOAK_ISSUER` (the browser address) and `KEYCLOAK_JWKS_URL` (the Compose network address) from `compose.yaml`.
 - Production mode (TLS, `start`, secret management) is not done.
 - To upgrade, change the image tag, the test that pins it, and check the Keycloak release notes.
 
@@ -65,7 +66,7 @@ File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull request
 - Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, migrations on a Postgres service container, Pytest with coverage (including the Row-Level Security integration tests), pip-audit.
 - Job `docker-build`: builds the image using the project Dockerfile and scans it with Trivy. Nothing is pushed.
 - Job `secret-scan`: Gitleaks over the full history.
-- Job `compose-integration`: starts the stack, runs the `migrate` service and the smoke test, then imports the Keycloak realm into an empty database and checks the discovery document.
+- Job `compose-integration`: starts the stack, runs the `migrate` service and the smoke test, then imports the Keycloak realm into an empty database checks the discovery document, and calls the API with a real token (`scripts/auth_smoke.py`).
 - The `quality` job also checks migrations up, down and up, enforces the coverage floor and runs Bandit.
 - The `secret-scan` and `compose-integration` jobs are not yet required checks in the `protect-main` ruleset.
 - A failing step fails the job and the check.
