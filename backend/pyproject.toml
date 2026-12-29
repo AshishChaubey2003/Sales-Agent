@@ -16,6 +16,9 @@ dependencies = [
     "alembic>=1.13",
     "pyjwt[crypto]>=2.15",
     "redis>=8.2",
+    # P4 field encryption (app/crypto). Already resolved via pyjwt[crypto] and
+    # pinned in the lock files; declared directly because app/crypto imports it.
+    "cryptography>=45",
 ]
 
 [project.optional-dependencies]

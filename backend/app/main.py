@@ -22,7 +22,11 @@ def _secret_values() -> list[str]:
         settings.app_runtime_password,
         settings.app_platform_password,
     ]
-    return [s.get_secret_value() for s in secrets if s is not None]
+    values = [s.get_secret_value() for s in secrets if s is not None]
+    # Key file ka path bhi logs se hata do (us jagah ka pata bhi na chale).
+    if settings.data_keys_file is not None:
+        values.append(str(settings.data_keys_file))
+    return values
 
 
 configure_logging(get_settings().log_level, _secret_values())

@@ -9,11 +9,14 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.cache.client import get_redis
-from app.database.dependencies import get_session
+from app.config import Settings
+from app.crypto.keys import KeyFileError, load_key_provider
+from app.database.dependencies import get_session, get_settings
 
 logger = logging.getLogger(__name__)
 
 SessionDep = Annotated[Session, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 router = APIRouter()
 
@@ -50,3 +53,29 @@ def health_redis(
         response.status_code = 503
         return {"status": "unhealthy", "redis": "down"}
     return {"status": "healthy", "redis": "up"}
+
+
+@router.get("/health/keys")
+def health_keys(response: Response, settings: SettingsDep) -> dict[str, object]:
+    """Encryption key file ki haalat. Key material, path ya file ki tafseel nahi.
+
+    - File set hi nahi: configured false, 200 (P2/P3 mode; brain 503 dega, R5).
+    - File set par kharab/gayab: configured false, 503 (galat config).
+    - File theek: configured true, current data key id aur key ginti.
+    """
+    if settings.data_keys_file is None:
+        return {"status": "unconfigured", "configured": False}
+    try:
+        provider = load_key_provider(settings.data_keys_file)
+    except KeyFileError as error:
+        # Sirf error ka message (usme path ya material nahi hota).
+        logger.error("key file health check failed: %s", error)
+        response.status_code = 503
+        return {"status": "misconfigured", "configured": False}
+    return {
+        "status": "healthy",
+        "configured": True,
+        "current_data_key_id": provider.data_current,
+        "data_key_count": len(provider.data_key_ids()),
+        "index_key_count": len(provider.index_key_ids()),
+    }
