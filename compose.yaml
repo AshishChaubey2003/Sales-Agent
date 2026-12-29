@@ -34,10 +34,11 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Sirf migrations aur runtime role ka password. Owner credentials sirf yahan hain.
-  # Chalane ke liye: docker compose --profile migrate run --rm migrate
-  migrate:
-    profiles: ["migrate"]
+  # Pehli baar ka setup aur passwords badalna. Superuser sirf yahan hai, aur ye
+  # migrations sirf 0012 tak chalata hai.
+  # Chalane ke liye: docker compose --profile bootstrap run --rm db-bootstrap
+  db-bootstrap:
+    profiles: ["bootstrap"]
     image: voice-sales-agent-api:dev
     build:
       context: .
@@ -52,6 +53,32 @@ services:
       POSTGRES_PORT: "5432"
       APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD in .env}
       APP_PLATFORM_PASSWORD: ${APP_PLATFORM_PASSWORD:-}
+      # Khaali ho to service khud saaf error deti hai. Yahan ":?" lagate to
+      # iske bina `docker compose up api` bhi ruk jata.
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Roz ki migrations (0013 se aage), app_owner ke saath. Superuser password nahi.
+  # Chalane ke liye: docker compose --profile migrate run --rm migrate
+  migrate:
+    profiles: ["migrate"]
+    image: voice-sales-agent-api:dev
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+    restart: "no"
+    command: ["python", "-m", "app.database.migrate"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy

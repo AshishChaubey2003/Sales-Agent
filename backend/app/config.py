@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
 
-    # Database ka thikana. Owner ka user/password yahan NAHI hai (MigrationSettings).
+    # Database ka thikana. Owner ka user/password yahan NAHI hai (BootstrapSettings).
     postgres_db: str = "voice_sales_agent"
     postgres_host: str = "localhost"
     postgres_port: int = 5432
@@ -61,11 +61,11 @@ class Settings(BaseSettings):
         return level
 
 
-class MigrationSettings(BaseSettings):
-    """Migrations aur provisioning ki settings. Owner credentials sirf yahan hain.
+class BootstrapSettings(BaseSettings):
+    """Shuruaati setup (`db-bootstrap`) ki settings. Superuser sirf yahan hai.
 
-    API process ise import nahi karta. Compose me sirf `migrate` service ko
-    owner credentials milte hain, `api` service ko nahi.
+    API process ise use nahi karta. Compose me ye credentials sirf `db-bootstrap`
+    service ko milte hain, `migrate` aur `api` ko nahi.
     """
 
     postgres_db: str = "voice_sales_agent"
@@ -81,5 +81,19 @@ class MigrationSettings(BaseSettings):
     # Platform role ka password. Khaali ho to us role ka login band rehta hai.
     app_platform_user: str = "app_platform"
     app_platform_password: SecretStr | None = None
+
+    # app_owner ka password: tables ka owner, 0012 ke baad ki migrations.
+    app_owner_password: SecretStr | None = None
+
+    model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
+
+
+class OwnerSettings(BaseSettings):
+    """Roz ki migrations (`migrate`) ki settings. Superuser password yahan nahi."""
+
+    postgres_db: str = "voice_sales_agent"
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    app_owner_password: SecretStr | None = None
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")

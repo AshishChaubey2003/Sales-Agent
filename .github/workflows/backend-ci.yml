@@ -28,6 +28,7 @@ jobs:
       POSTGRES_PASSWORD: ci-owner-password
       APP_RUNTIME_PASSWORD: ci-runtime-password
       APP_PLATFORM_PASSWORD: ci-platform-password
+      APP_OWNER_PASSWORD: ci-schema-owner-password
       INTEGRATION_DB: "1"
     services:
       postgres:
@@ -75,8 +76,8 @@ jobs:
           -r requirements-security.txt &&
           python -m bandit -q -c pyproject.toml -r app
 
-      - name: Provision runtime role (migrations and runtime password)
-        run: python -m app.database.provision
+      - name: Bootstrap (to 0012, passwords), then migrate as app_owner
+        run: python -m app.database.provision && python -m app.database.migrate
 
       - name: Pytest
         run: python -m pytest --cov --cov-report=term-missing  # fail_under in pyproject.toml
@@ -133,7 +134,7 @@ jobs:
       - name: Generate throwaway secrets
         run: |
           for name in POSTGRES_PASSWORD APP_RUNTIME_PASSWORD \
-                      APP_PLATFORM_PASSWORD PLATFORM_ADMIN_TOKEN \
+                      APP_PLATFORM_PASSWORD APP_OWNER_PASSWORD PLATFORM_ADMIN_TOKEN \
                       KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_DB_PASSWORD; do
             value="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
             echo "::add-mask::$value"
@@ -143,16 +144,23 @@ jobs:
       - name: Start database and cache
         run: docker compose up -d --wait postgres redis
 
-      - name: Provision (migrate service - migrations and runtime password)
-        run: docker compose --profile migrate run --rm migrate
+      - name: Migrate before bootstrap stops with a clear message
+        run: |
+          if docker compose --profile migrate run --rm migrate 2>err.txt; then exit 1; fi
+          grep "Run db-bootstrap first" err.txt
+
+      - name: Bootstrap as superuser, then migrate as app_owner
+        run: |
+          docker compose --profile bootstrap run --rm db-bootstrap
+          docker compose --profile migrate run --rm migrate
 
       - name: Build and start API
         run: docker compose up -d --build --wait api
 
-      - name: API container has no owner credentials
+      - name: API container has no superuser or schema owner credentials
         run: |
-          if docker compose exec -T api env | grep -qE '^POSTGRES_(USER|PASSWORD)='; then
-            echo "api container still has owner credentials" >&2
+          if docker compose exec -T api env | grep -qE '^(POSTGRES_(USER|PASSWORD)|APP_OWNER_PASSWORD)='; then
+            echo "api container has database owner credentials" >&2
             exit 1
           fi
           echo "ok: no owner credentials in api container"
@@ -182,6 +190,10 @@ jobs:
             exit 1
           fi
           echo "ok: one security event with the denied permission"
+
+      # Aakhir me, kyunki ye database ko 0011 par le jaakar wapas laata hai.
+      - name: Backup, restore and owner rollback on the Compose stack
+        run: bash scripts/owner_rollback_smoke.sh
 
       - name: Show API logs on failure
         if: failure()

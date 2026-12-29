@@ -19,30 +19,50 @@ def test_api_service_has_no_owner_credentials() -> None:
     assert "APP_RUNTIME_PASSWORD" in env
 
 
-def test_platform_password_is_optional_and_only_for_api_and_migrate() -> None:
+def test_platform_password_is_optional_and_only_for_api_and_bootstrap() -> None:
     services = load_services()
     users = {
         name
         for name, service in services.items()
         if "APP_PLATFORM_PASSWORD" in service.get("environment", {})
     }
-    assert users == {"api", "migrate"}
+    assert users == {"api", "db-bootstrap"}
     env = services["api"]["environment"]
     assert env["APP_PLATFORM_PASSWORD"] == "${APP_PLATFORM_PASSWORD:-}"
 
 
-def test_migrate_service_has_owner_credentials_and_is_opt_in() -> None:
-    migrate = load_services()["migrate"]
-    assert set(migrate["environment"]) >= OWNER_VARS
-    assert "APP_RUNTIME_PASSWORD" in migrate["environment"]
-    assert migrate["profiles"] == ["migrate"]
-    assert migrate["restart"] == "no"
-    assert "ports" not in migrate
+def test_only_bootstrap_has_superuser_credentials() -> None:
+    services = load_services()
+    holders = {
+        name
+        for name, service in services.items()
+        if any(
+            "${POSTGRES_PASSWORD" in str(value)
+            for value in service.get("environment", {}).values()
+        )
+    }
+    # postgres container khud isi password se banta hai.
+    assert holders == {"db-bootstrap", "postgres"}
 
 
-def test_migrate_service_does_not_reuse_owner_password_as_runtime() -> None:
-    env = load_services()["migrate"]["environment"]
-    assert env["APP_RUNTIME_PASSWORD"] != env["POSTGRES_PASSWORD"]
+def test_schema_owner_password_only_for_bootstrap_and_migrate() -> None:
+    services = load_services()
+    holders = {
+        name
+        for name, service in services.items()
+        if "APP_OWNER_PASSWORD" in service.get("environment", {})
+    }
+    assert holders == {"db-bootstrap", "migrate"}
+    passwords = {v for v in services["migrate"]["environment"] if "PASSWORD" in v}
+    assert passwords == {"APP_OWNER_PASSWORD"}
+
+
+def test_database_setup_services_are_opt_in() -> None:
+    services = load_services()
+    for name, profile in (("db-bootstrap", "bootstrap"), ("migrate", "migrate")):
+        assert services[name]["profiles"] == [profile]
+        assert services[name]["restart"] == "no"
+        assert "ports" not in services[name]
 
 
 def load_realm() -> dict:

@@ -4,7 +4,7 @@
 # (downgrade audit_events aur roles hata deta hai).
 set -euo pipefail
 
-: "${POSTGRES_HOST:?}" "${POSTGRES_PASSWORD:?}"
+: "${POSTGRES_HOST:?}" "${POSTGRES_PASSWORD:?}" "${APP_OWNER_PASSWORD:?}"
 PGUSER_OWNER="${POSTGRES_USER:-app_user}"
 PGDB="${POSTGRES_DB:-voice_sales_agent}"
 export PGPASSWORD="$POSTGRES_PASSWORD"
@@ -22,12 +22,15 @@ expect() { # expect <description> <actual> <expected>
   echo "ok: $1"
 }
 
+# 0012 tak superuser chalata hai, uske baad app_owner (python -m app.database.migrate).
+boot() { python -m alembic -x as=bootstrap "$@"; }
+
 heads=$(python -m alembic heads | grep -c '(head)')
 expect "exactly one alembic head" "$heads" "1"
 
-python -m alembic upgrade head
-python -m alembic downgrade base
-python -m alembic upgrade head
+boot upgrade 0011
+boot downgrade base
+boot upgrade 0011
 
 expect "app_runtime is NOSUPERUSER/NOBYPASSRLS" \
   "$(q "select rolsuper::text||','||rolbypassrls::text from pg_roles where rolname='app_runtime'")" \
@@ -62,10 +65,10 @@ done
 expect "runtime cannot read users email columns" \
   "$(q "select has_column_privilege('app_runtime','users','email_ciphertext','SELECT') or has_column_privilege('app_runtime','users','email_blind_index','SELECT')")" "f"
 # 0009: purane data par roles seed karna, aur rollback.
-python -m alembic downgrade 0008
+boot downgrade 0008
 q "insert into tenants (slug, name) values ('mig-check', 'x')" >/dev/null
 q "insert into users (issuer, subject) values ('https://mig.invalid', 'u')" >/dev/null
-python -m alembic upgrade head
+boot upgrade 0011
 expect "0009 seeds three system roles" \
   "$(q "select string_agg(name, ',' order by name) from roles where tenant_id is null")" "admin,agent,owner"
 expect "0009 assigns no role to existing users" "$(q "select count(*) from memberships")" "0"
@@ -73,7 +76,7 @@ expect "0009 keeps existing users and tenants" \
   "$(q "select (select count(*) from users) || ',' || (select count(*) from tenants)")" "1,1"
 
 q "insert into memberships (tenant_id, user_id, role_id) select t.id, u.id, r.id from tenants t, users u, roles r where r.tenant_id is null and r.name = 'owner'" >/dev/null
-if python -m alembic downgrade 0008 >/dev/null 2>&1; then
+if boot downgrade 0008 >/dev/null 2>&1; then
   echo "FAIL: downgrade removed a system role that is in use" >&2; exit 1
 fi
 echo "ok: downgrade is refused while a system role is in use"
@@ -81,17 +84,114 @@ expect "refused downgrade changed nothing" \
   "$(q "select (select count(*) from roles) || ',' || (select count(*) from memberships)")" "3,1"
 q "delete from memberships" >/dev/null
 
-python -m alembic downgrade 0008
+boot downgrade 0008
 q "insert into roles (name) values ('agent')" >/dev/null
 q "insert into role_permissions select r.id, p.id from roles r, permissions p where p.code = 'members.manage'" >/dev/null
-if python -m alembic upgrade head >/dev/null 2>&1; then
+if boot upgrade 0011 >/dev/null 2>&1; then
   echo "FAIL: 0009 accepted an agent role with extra permissions" >&2; exit 1
 fi
 echo "ok: 0009 refuses an existing role with extra permissions"
 q "delete from role_permissions" >/dev/null
-python -m alembic upgrade head
+boot upgrade 0011
 expect "0009 reuses an existing role with no extra permissions" \
   "$(q "select count(*) from roles where name = 'agent'")" "1"
 q "delete from tenants" >/dev/null
 q "delete from users" >/dev/null
+
+# 0012: asli jaisa data, upgrade, rollback, dobara upgrade.
+q "insert into tenants (slug, name) values ('own-a', 'A'), ('own-b', 'B')" >/dev/null
+q "insert into tenant_settings (tenant_id) select id from tenants" >/dev/null
+q "insert into users (issuer, subject) values ('https://mig.invalid', 'u1'), ('https://mig.invalid', 'u2')" >/dev/null
+q "insert into memberships (tenant_id, user_id, role_id, status) select t.id, u.id, r.id, 'active' from tenants t join users u on right(u.subject, 1) = case t.slug when 'own-a' then '1' else '2' end, roles r where r.tenant_id is null and r.name = 'admin'" >/dev/null
+q "insert into audit_events (tenant_id, actor_type, action, resource_type, outcome) select id, 'system', 'check', 'tenant', 'success' from tenants" >/dev/null
+q "insert into security_events (target_tenant_id, permission) select id, 'check' from tenants" >/dev/null
+q "create table persist_check (n int)" >/dev/null
+q "insert into persist_check values (42)" >/dev/null
+
+# Har table ki har row, aur sab kuch jo pg_dump jaanta hai (grants, RLS, policies,
+# triggers, constraints, indexes, sequences). Sirf owner aur grantor alag honge.
+rows() {
+  for t in tenants tenant_settings users memberships roles role_permissions permissions audit_events security_events persist_check; do
+    echo "$t $(q "select count(*), md5(string_agg(x::text, '|' order by x::text)) from $t x")"
+  done
+}
+schema() {
+  pg_dump -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U "$PGUSER_OWNER" \
+    -d "$PGDB" --schema-only | grep -v '^--' | grep -v '^\\' | grep .
+}
+acl() { q "select relname, relowner::regrole, relacl from pg_class where relnamespace = 'public'::regnamespace order by 1"; }
+
+work="$(mktemp -d)"
+rows > "$work/rows.before"; schema > "$work/schema.before"; acl > "$work/acl.before"
+
+python -m app.database.provision
+python -m app.database.migrate
+rows > "$work/rows.after"; schema > "$work/schema.after"
+expect "0012 keeps every row" "$(diff "$work/rows.before" "$work/rows.after")" ""
+changed="$(diff "$work/schema.before" "$work/schema.after" | grep '^[<>]' \
+  | grep -vE 'OWNER TO (app_user|app_owner);$' || true)"
+expect "0012 changes only owners, schema rights and default function rights" "$changed" \
+  "> GRANT ALL ON SCHEMA public TO app_owner;
+> ALTER DEFAULT PRIVILEGES FOR ROLE app_owner REVOKE ALL ON FUNCTIONS FROM PUBLIC;"
+expect "0012 moves 10 tables, 2 sequences, 20 indexes" \
+  "$(q "select string_agg(format('%s:%s', relkind, n), ' ' order by relkind::text) from (select relkind, count(*) n from pg_class where relowner = 'app_owner'::regrole and relkind in ('r', 'S', 'i') and relnamespace = 'public'::regnamespace group by 1) x")" \
+  "S:2 i:20 r:10"
+expect "0012 moves 4 functions" \
+  "$(q "select count(*) from pg_proc where proowner = 'app_owner'::regrole")" "4"
+expect "0012 moves TOAST tables too" \
+  "$(q "select count(*) from pg_class c join pg_class t on t.oid = c.reltoastrelid where c.relowner = 'app_owner'::regrole and t.relowner <> c.relowner")" "0"
+expect "an unknown table keeps its owner" \
+  "$(q "select relowner::regrole from pg_class where relname = 'persist_check'")" "app_user"
+expect "fingerprint file matches migration 0012" \
+  "$(python -m app.database.fingerprint | diff - app/database/fingerprint_0012.txt)" ""
+
+# Rakha hua trigger: rollback mana ho aur trigger ka code kabhi na chale.
+own() { PGPASSWORD="$APP_OWNER_PASSWORD" psql -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U app_owner -d "$PGDB" -qAtc "$1"; }
+own "create function planted() returns trigger language plpgsql as \$\$ begin alter role app_runtime superuser; return new; end \$\$"
+own "create trigger planted before update on alembic_version for each row execute function planted()"
+if python -m app.database.provision --rollback-owner 2>"$work/refused"; then
+  echo "FAIL: rollback ran with planted code in the database" >&2; exit 1
+fi
+expect "rollback names the planted trigger" \
+  "$(grep -c 'unexpected: trigger | public.alembic_version.planted' "$work/refused")" "1"
+expect "planted code never ran" "$(q "select rolsuper from pg_roles where rolname = 'app_runtime'")" "f"
+expect "app_owner can log in again after the refused rollback" "$(own "select 1")" "1"
+own "drop trigger planted on alembic_version"
+own "drop function planted()"
+
+python -m app.database.provision --rollback-owner
+rows > "$work/rows.back"; schema > "$work/schema.back"; acl > "$work/acl.back"
+expect "rollback keeps every row" "$(diff "$work/rows.before" "$work/rows.back")" ""
+expect "rollback restores the schema exactly" "$(diff "$work/schema.before" "$work/schema.back")" ""
+expect "rollback restores owners and grants exactly" "$(diff "$work/acl.before" "$work/acl.back")" ""
+expect "rollback removes both roles" \
+  "$(q "select count(*) from pg_roles where rolname in ('app_owner', 'app_maintenance')")" "0"
+
+python -m app.database.provision
+python -m app.database.migrate
+schema > "$work/schema.again"
+expect "upgrading again gives the same result" "$(diff "$work/schema.after" "$work/schema.again")" ""
+
+# Backup aur restore, alag database me.
+pg_dump -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U "$PGUSER_OWNER" -d "$PGDB" -Fc -f "$work/backup.dump"
+q "create database restore_check" >/dev/null
+# CI machine ka pg_restore naye version ka ho sakta hai aur PostgreSQL 16 ko anjaan
+# `transaction_timeout` bhejta hai. Sirf wahi line hatate hain; baaki har error par ruko.
+pg_restore -f - "$work/backup.dump" | grep -v '^SET transaction_timeout' \
+  | psql -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U "$PGUSER_OWNER" -d restore_check -q -v ON_ERROR_STOP=1 >/dev/null
+PGDB=restore_check; rows > "$work/rows.restored"; schema > "$work/schema.restored"; PGDB="${POSTGRES_DB:-voice_sales_agent}"
+expect "restored backup has every row" "$(diff "$work/rows.after" "$work/rows.restored")" ""
+expect "restored backup has the same schema, owners and grants" \
+  "$(diff "$work/schema.after" "$work/schema.restored")" ""
+q "drop database restore_check" >/dev/null
+if PGPASSWORD="$APP_OWNER_PASSWORD" pg_dump -h "$POSTGRES_HOST" -p "${POSTGRES_PORT:-5432}" -U app_owner -d "$PGDB" -T persist_check -f /dev/null 2>/dev/null; then
+  echo "FAIL: app_owner made a backup although RLS hides rows" >&2; exit 1
+fi
+echo "ok: a backup as app_owner is refused instead of being incomplete"
+
+# Agle tests ke liye khaali database.
+q "delete from tenants" >/dev/null
+q "delete from users" >/dev/null
+q "drop table persist_check" >/dev/null
+rm -rf "$work"
 echo "migration checks passed"

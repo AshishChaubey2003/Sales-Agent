@@ -1,0 +1,239 @@
+column | public.alembic_version.version_num | 1 character varying(32) t identity= generated= "default" -
+column | public.audit_events.action | 6 text t identity= generated= "default" app_platform:INSERT:f
+column | public.audit_events.actor_type | 4 text t identity= generated= "default" app_platform:INSERT:f
+column | public.audit_events.actor_user_id | 5 uuid f identity= generated= - app_platform:INSERT:f
+column | public.audit_events.created_at | 2 timestamp with time zone t identity= generated= - -
+column | public.audit_events.detail | 12 jsonb t identity= generated= - app_platform:INSERT:f
+column | public.audit_events.id | 1 bigint t identity=a generated= - -
+column | public.audit_events.ip_hash | 11 text f identity= generated= "default" -
+column | public.audit_events.outcome | 9 text t identity= generated= "default" app_platform:INSERT:f
+column | public.audit_events.request_id | 10 text f identity= generated= "default" app_platform:INSERT:f
+column | public.audit_events.resource_id | 8 text f identity= generated= "default" app_platform:INSERT:f
+column | public.audit_events.resource_type | 7 text t identity= generated= "default" app_platform:INSERT:f
+column | public.audit_events.tenant_id | 3 uuid t identity= generated= - app_platform:INSERT:f
+column | public.audit_events_id_seq.is_called | 3 boolean t identity= generated= - -
+column | public.audit_events_id_seq.last_value | 1 bigint t identity= generated= - -
+column | public.audit_events_id_seq.log_cnt | 2 bigint t identity= generated= - -
+column | public.memberships.created_at | 6 timestamp with time zone t identity= generated= - -
+column | public.memberships.id | 1 uuid t identity= generated= - -
+column | public.memberships.role_id | 4 uuid t identity= generated= - -
+column | public.memberships.status | 5 text t identity= generated= "default" -
+column | public.memberships.tenant_id | 2 uuid t identity= generated= - -
+column | public.memberships.user_id | 3 uuid t identity= generated= - -
+column | public.permissions.code | 2 text t identity= generated= "default" -
+column | public.permissions.id | 1 uuid t identity= generated= - -
+column | public.role_permissions.permission_id | 2 uuid t identity= generated= - -
+column | public.role_permissions.role_id | 1 uuid t identity= generated= - -
+column | public.roles.created_at | 4 timestamp with time zone t identity= generated= - -
+column | public.roles.id | 1 uuid t identity= generated= - -
+column | public.roles.name | 3 text t identity= generated= "default" -
+column | public.roles.tenant_id | 2 uuid f identity= generated= - -
+column | public.security_events.created_at | 2 timestamp with time zone t identity= generated= - -
+column | public.security_events.id | 1 bigint t identity=a generated= - -
+column | public.security_events.permission | 5 text t identity= generated= "default" app_runtime:INSERT:f
+column | public.security_events.request_id | 6 text f identity= generated= "default" app_runtime:INSERT:f
+column | public.security_events.target_tenant_id | 4 uuid t identity= generated= - app_runtime:INSERT:f
+column | public.security_events.user_id | 3 uuid f identity= generated= - app_runtime:INSERT:f
+column | public.security_events_id_seq.is_called | 3 boolean t identity= generated= - -
+column | public.security_events_id_seq.last_value | 1 bigint t identity= generated= - -
+column | public.security_events_id_seq.log_cnt | 2 bigint t identity= generated= - -
+column | public.tenant_settings.default_language | 8 text t identity= generated= "default" -
+column | public.tenant_settings.retention_ai_traces_days | 4 integer t identity= generated= - -
+column | public.tenant_settings.retention_audit_days | 6 integer t identity= generated= - -
+column | public.tenant_settings.retention_messages_days | 2 integer t identity= generated= - -
+column | public.tenant_settings.retention_voice_events_days | 5 integer t identity= generated= - -
+column | public.tenant_settings.retention_widget_sessions_days | 3 integer t identity= generated= - -
+column | public.tenant_settings.tenant_id | 1 uuid t identity= generated= - -
+column | public.tenant_settings.updated_at | 9 timestamp with time zone t identity= generated= - -
+column | public.tenant_settings.voice_recording_enabled | 7 boolean t identity= generated= - -
+column | public.tenants.created_at | 5 timestamp with time zone t identity= generated= - -
+column | public.tenants.id | 1 uuid t identity= generated= - app_platform:SELECT:f
+column | public.tenants.name | 3 text t identity= generated= "default" app_platform:INSERT:f,app_platform:SELECT:f
+column | public.tenants.slug | 2 text t identity= generated= "default" app_platform:INSERT:f,app_platform:SELECT:f
+column | public.tenants.status | 4 text t identity= generated= "default" app_platform:SELECT:f
+column | public.users.created_at | 7 timestamp with time zone t identity= generated= - -
+column | public.users.email_blind_index | 5 bytea f identity= generated= - -
+column | public.users.email_ciphertext | 4 bytea f identity= generated= - -
+column | public.users.id | 1 uuid t identity= generated= - app_runtime:SELECT:f
+column | public.users.issuer | 2 text t identity= generated= "default" app_runtime:SELECT:f
+column | public.users.key_id | 6 text f identity= generated= "default" -
+column | public.users.subject | 3 text t identity= generated= "default" app_runtime:SELECT:f
+constraint | public.alembic_version.alembic_version_pkc | PRIMARY KEY (version_num) t -
+constraint | public.audit_events.audit_events_actor_type_check | CHECK ((actor_type = ANY (ARRAY['user'::text, 'widget'::text, 'system'::text, 'ai'::text, 'platform_admin'::text]))) t -
+constraint | public.audit_events.audit_events_outcome_check | CHECK ((outcome = ANY (ARRAY['success'::text, 'denied'::text, 'failure'::text]))) t -
+constraint | public.audit_events.audit_events_pkey | PRIMARY KEY (id) t -
+constraint | public.memberships.memberships_pkey | PRIMARY KEY (id) t -
+constraint | public.memberships.memberships_role_fk | FOREIGN KEY (role_id) REFERENCES public.roles(id) t -
+constraint | public.memberships.memberships_status_check | CHECK ((status = ANY (ARRAY['invited'::text, 'active'::text, 'suspended'::text]))) t -
+constraint | public.memberships.memberships_tenant_fk | FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE t -
+constraint | public.memberships.memberships_tenant_id_id_key | UNIQUE (tenant_id, id) t -
+constraint | public.memberships.memberships_tenant_user_key | UNIQUE (tenant_id, user_id) t -
+constraint | public.memberships.memberships_user_fk | FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE CASCADE t -
+constraint | public.permissions.permissions_code_key | UNIQUE (code) t -
+constraint | public.permissions.permissions_pkey | PRIMARY KEY (id) t -
+constraint | public.role_permissions.role_permissions_permission_fk | FOREIGN KEY (permission_id) REFERENCES public.permissions(id) ON DELETE CASCADE t -
+constraint | public.role_permissions.role_permissions_pkey | PRIMARY KEY (role_id, permission_id) t -
+constraint | public.role_permissions.role_permissions_role_fk | FOREIGN KEY (role_id) REFERENCES public.roles(id) ON DELETE CASCADE t -
+constraint | public.roles.roles_name_check | CHECK ((name <> ''::text)) t -
+constraint | public.roles.roles_pkey | PRIMARY KEY (id) t -
+constraint | public.roles.roles_tenant_fk | FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE t -
+constraint | public.roles.roles_tenant_id_id_key | UNIQUE (tenant_id, id) t -
+constraint | public.security_events.security_events_pkey | PRIMARY KEY (id) t -
+constraint | public.tenant_settings.tenant_settings_messages_days_check | CHECK ((retention_messages_days > 0)) t -
+constraint | public.tenant_settings.tenant_settings_pkey | PRIMARY KEY (tenant_id) t -
+constraint | public.tenant_settings.tenant_settings_tenant_fk | FOREIGN KEY (tenant_id) REFERENCES public.tenants(id) ON DELETE CASCADE t -
+constraint | public.tenant_settings.tenant_settings_voice_days_check | CHECK ((retention_voice_events_days <= retention_messages_days)) t -
+constraint | public.tenants.tenants_pkey | PRIMARY KEY (id) t -
+constraint | public.tenants.tenants_slug_key | UNIQUE (slug) t -
+constraint | public.tenants.tenants_status_check | CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text, 'deleted'::text]))) t -
+constraint | public.users.users_identity_check | CHECK (((issuer <> ''::text) AND (subject <> ''::text))) t -
+constraint | public.users.users_issuer_subject_key | UNIQUE (issuer, subject) t -
+constraint | public.users.users_pkey | PRIMARY KEY (id) t -
+default acl | app_owner - f | app_owner:EXECUTE:f
+default | public.audit_events.created_at | now()
+default | public.audit_events.detail | '{}'::jsonb
+default | public.memberships.created_at | now()
+default | public.memberships.id | gen_random_uuid()
+default | public.memberships.status | 'invited'::text
+default | public.permissions.id | gen_random_uuid()
+default | public.roles.created_at | now()
+default | public.roles.id | gen_random_uuid()
+default | public.security_events.created_at | now()
+default | public.tenant_settings.default_language | 'en'::text
+default | public.tenant_settings.retention_ai_traces_days | 30
+default | public.tenant_settings.retention_audit_days | 365
+default | public.tenant_settings.retention_messages_days | 180
+default | public.tenant_settings.retention_voice_events_days | 30
+default | public.tenant_settings.retention_widget_sessions_days | 30
+default | public.tenant_settings.updated_at | now()
+default | public.tenant_settings.voice_recording_enabled | false
+default | public.tenants.created_at | now()
+default | public.tenants.id | gen_random_uuid()
+default | public.tenants.status | 'active'::text
+default | public.users.created_at | now()
+default | public.users.id | gen_random_uuid()
+extension | plpgsql | app_user
+function | public.check_membership_role_tenant() | app_owner CREATE OR REPLACE FUNCTION public.check_membership_role_tenant()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n    role_tenant uuid;\nBEGIN\n    SELECT tenant_id INTO role_tenant FROM public.roles WHERE id = NEW.role_id;\n    IF NOT FOUND THEN\n        RAISE EXCEPTION 'role is not available for this membership'\n            USING ERRCODE = 'check_violation';\n    END IF;\n    IF role_tenant IS NOT NULL AND role_tenant <> NEW.tenant_id THEN\n        RAISE EXCEPTION 'role belongs to another tenant'\n            USING ERRCODE = 'check_violation';\n    END IF;\n    RETURN NEW;\nEND $function$\n -
+function | public.forbid_audit_mutation() | app_owner CREATE OR REPLACE FUNCTION public.forbid_audit_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    RAISE EXCEPTION 'audit_events is append-only';\nEND\n$function$\n -
+function | public.forbid_role_tenant_change() | app_owner CREATE OR REPLACE FUNCTION public.forbid_role_tenant_change()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nBEGIN\n    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN\n        RAISE EXCEPTION 'roles.tenant_id cannot be changed'\n            USING ERRCODE = 'check_violation';\n    END IF;\n    RETURN NEW;\nEND $function$\n -
+function | public.forbid_security_event_mutation() | app_owner CREATE OR REPLACE FUNCTION public.forbid_security_event_mutation()\n RETURNS trigger\n LANGUAGE plpgsql\nAS $function$\nBEGIN\n    RAISE EXCEPTION 'security_events is append-only';\nEND\n$function$\n -
+index | public.alembic_version_pkc | CREATE UNIQUE INDEX alembic_version_pkc ON public.alembic_version USING btree (version_num) t t f
+index | public.audit_events_pkey | CREATE UNIQUE INDEX audit_events_pkey ON public.audit_events USING btree (id) t t f
+index | public.audit_events_tenant_created_idx | CREATE INDEX audit_events_tenant_created_idx ON public.audit_events USING btree (tenant_id, created_at DESC) t t f
+index | public.memberships_pkey | CREATE UNIQUE INDEX memberships_pkey ON public.memberships USING btree (id) t t f
+index | public.memberships_tenant_id_id_key | CREATE UNIQUE INDEX memberships_tenant_id_id_key ON public.memberships USING btree (tenant_id, id) t t f
+index | public.memberships_tenant_user_key | CREATE UNIQUE INDEX memberships_tenant_user_key ON public.memberships USING btree (tenant_id, user_id) t t f
+index | public.memberships_user_id_idx | CREATE INDEX memberships_user_id_idx ON public.memberships USING btree (user_id) t t f
+index | public.permissions_code_key | CREATE UNIQUE INDEX permissions_code_key ON public.permissions USING btree (code) t t f
+index | public.permissions_pkey | CREATE UNIQUE INDEX permissions_pkey ON public.permissions USING btree (id) t t f
+index | public.role_permissions_pkey | CREATE UNIQUE INDEX role_permissions_pkey ON public.role_permissions USING btree (role_id, permission_id) t t f
+index | public.roles_pkey | CREATE UNIQUE INDEX roles_pkey ON public.roles USING btree (id) t t f
+index | public.roles_tenant_id_id_key | CREATE UNIQUE INDEX roles_tenant_id_id_key ON public.roles USING btree (tenant_id, id) t t f
+index | public.roles_tenant_name_key | CREATE UNIQUE INDEX roles_tenant_name_key ON public.roles USING btree (COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid), name) t t f
+index | public.security_events_created_idx | CREATE INDEX security_events_created_idx ON public.security_events USING btree (created_at) t t f
+index | public.security_events_pkey | CREATE UNIQUE INDEX security_events_pkey ON public.security_events USING btree (id) t t f
+index | public.tenant_settings_pkey | CREATE UNIQUE INDEX tenant_settings_pkey ON public.tenant_settings USING btree (tenant_id) t t f
+index | public.tenants_pkey | CREATE UNIQUE INDEX tenants_pkey ON public.tenants USING btree (id) t t f
+index | public.tenants_slug_key | CREATE UNIQUE INDEX tenants_slug_key ON public.tenants USING btree (slug) t t f
+index | public.users_issuer_subject_key | CREATE UNIQUE INDEX users_issuer_subject_key ON public.users USING btree (issuer, subject) t t f
+index | public.users_pkey | CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id) t t f
+language | c | false
+language | internal | false
+language | plpgsql | true
+language | sql | true
+owned | app_owner | default privileges on new functions belonging to role app_owner
+owned | app_owner | function public.check_membership_role_tenant()
+owned | app_owner | function public.forbid_audit_mutation()
+owned | app_owner | function public.forbid_role_tenant_change()
+owned | app_owner | function public.forbid_security_event_mutation()
+owned | app_owner | sequence public.audit_events_id_seq
+owned | app_owner | sequence public.security_events_id_seq
+owned | app_owner | table public.alembic_version
+owned | app_owner | table public.audit_events
+owned | app_owner | table public.memberships
+owned | app_owner | table public.permissions
+owned | app_owner | table public.role_permissions
+owned | app_owner | table public.roles
+owned | app_owner | table public.security_events
+owned | app_owner | table public.tenant_settings
+owned | app_owner | table public.tenants
+owned | app_owner | table public.users
+policy | public.audit_events.tenant_isolation | * t PUBLIC using (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) check (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+policy | public.memberships.tenant_isolation | * t PUBLIC using (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) check (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+policy | public.role_permissions.system_roles_read | r t app_runtime using (EXISTS ( SELECT 1\n   FROM public.roles r\n  WHERE (r.id = role_permissions.role_id))) check
+policy | public.role_permissions.tenant_isolation | * t PUBLIC using (EXISTS ( SELECT 1\n   FROM public.roles r\n  WHERE ((r.id = role_permissions.role_id) AND (r.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)))) check (EXISTS ( SELECT 1\n   FROM public.roles r\n  WHERE ((r.id = role_permissions.role_id) AND (r.tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid))))
+policy | public.roles.system_roles_read | r t app_runtime using ((tenant_id IS NULL) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid IS NOT NULL)) check
+policy | public.roles.tenant_isolation | * t PUBLIC using (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) check (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+policy | public.security_events.security_events_insert | a t app_runtime using check (target_tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+policy | public.tenant_settings.tenant_isolation | * t PUBLIC using (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) check (tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)
+policy | public.tenants.platform_create | a t app_platform using check true
+policy | public.tenants.platform_read | r t app_platform using true check
+policy | public.tenants.tenant_isolation | r t PUBLIC using (id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) check
+relation | public.alembic_version | r app_owner p f f d f heap - -
+relation | public.alembic_version_pkc | i app_owner p f f n f btree - -
+relation | public.audit_events | r app_owner p t t d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:INSERT:f
+relation | public.audit_events_id_seq | S app_owner p f f n f - -
+relation | public.audit_events_pkey | i app_owner p f f n f btree - -
+relation | public.audit_events_tenant_created_idx | i app_owner p f f n f btree - -
+relation | public.memberships | r app_owner p t t d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:SELECT:f
+relation | public.memberships_pkey | i app_owner p f f n f btree - -
+relation | public.memberships_tenant_id_id_key | i app_owner p f f n f btree - -
+relation | public.memberships_tenant_user_key | i app_owner p f f n f btree - -
+relation | public.memberships_user_id_idx | i app_owner p f f n f btree - -
+relation | public.permissions | r app_owner p f f d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:SELECT:f
+relation | public.permissions_code_key | i app_owner p f f n f btree - -
+relation | public.permissions_pkey | i app_owner p f f n f btree - -
+relation | public.role_permissions | r app_owner p t t d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:SELECT:f
+relation | public.role_permissions_pkey | i app_owner p f f n f btree - -
+relation | public.roles | r app_owner p t t d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:SELECT:f
+relation | public.roles_pkey | i app_owner p f f n f btree - -
+relation | public.roles_tenant_id_id_key | i app_owner p f f n f btree - -
+relation | public.roles_tenant_name_key | i app_owner p f f n f btree - -
+relation | public.security_events | r app_owner p t t d f heap - -
+relation | public.security_events_created_idx | i app_owner p f f n f btree - -
+relation | public.security_events_id_seq | S app_owner p f f n f - -
+relation | public.security_events_pkey | i app_owner p f f n f btree - -
+relation | public.tenant_settings | r app_owner p t t d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:INSERT:f,app_runtime:SELECT:f,app_runtime:UPDATE:f
+relation | public.tenant_settings_pkey | i app_owner p f f n f btree - -
+relation | public.tenants | r app_owner p t t d f heap - app_owner:DELETE:f,app_owner:INSERT:f,app_owner:REFERENCES:f,app_owner:SELECT:f,app_owner:TRIGGER:f,app_owner:TRUNCATE:f,app_owner:UPDATE:f,app_runtime:SELECT:f
+relation | public.tenants_pkey | i app_owner p f f n f btree - -
+relation | public.tenants_slug_key | i app_owner p f f n f btree - -
+relation | public.users | r app_owner p f f d f heap - -
+relation | public.users_issuer_subject_key | i app_owner p f f n f btree - -
+relation | public.users_pkey | i app_owner p f f n f btree - -
+schema | information_schema | app_user app_user:CREATE:f,app_user:USAGE:f,PUBLIC:USAGE:f
+schema | public | pg_database_owner app_owner:CREATE:f,app_owner:USAGE:f,app_platform:USAGE:f,app_runtime:USAGE:f,pg_database_owner:CREATE:f,pg_database_owner:USAGE:f,PUBLIC:USAGE:f
+trigger | public.audit_events.audit_events_immutable | O public.forbid_audit_mutation() CREATE TRIGGER audit_events_immutable BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.forbid_audit_mutation()
+trigger | public.audit_events.audit_events_no_truncate | O public.forbid_audit_mutation() CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON public.audit_events FOR EACH STATEMENT EXECUTE FUNCTION public.forbid_audit_mutation()
+trigger | public.memberships.memberships_role_fk | O "RI_FKey_check_ins"()
+trigger | public.memberships.memberships_role_fk | O "RI_FKey_check_upd"()
+trigger | public.memberships.memberships_role_tenant | O public.check_membership_role_tenant() CREATE TRIGGER memberships_role_tenant BEFORE INSERT OR UPDATE OF tenant_id, role_id ON public.memberships FOR EACH ROW EXECUTE FUNCTION public.check_membership_role_tenant()
+trigger | public.memberships.memberships_tenant_fk | O "RI_FKey_check_ins"()
+trigger | public.memberships.memberships_tenant_fk | O "RI_FKey_check_upd"()
+trigger | public.memberships.memberships_user_fk | O "RI_FKey_check_ins"()
+trigger | public.memberships.memberships_user_fk | O "RI_FKey_check_upd"()
+trigger | public.permissions.role_permissions_permission_fk | O "RI_FKey_cascade_del"()
+trigger | public.permissions.role_permissions_permission_fk | O "RI_FKey_noaction_upd"()
+trigger | public.role_permissions.role_permissions_permission_fk | O "RI_FKey_check_ins"()
+trigger | public.role_permissions.role_permissions_permission_fk | O "RI_FKey_check_upd"()
+trigger | public.role_permissions.role_permissions_role_fk | O "RI_FKey_check_ins"()
+trigger | public.role_permissions.role_permissions_role_fk | O "RI_FKey_check_upd"()
+trigger | public.roles.memberships_role_fk | O "RI_FKey_noaction_del"()
+trigger | public.roles.memberships_role_fk | O "RI_FKey_noaction_upd"()
+trigger | public.roles.role_permissions_role_fk | O "RI_FKey_cascade_del"()
+trigger | public.roles.role_permissions_role_fk | O "RI_FKey_noaction_upd"()
+trigger | public.roles.roles_tenant_fk | O "RI_FKey_check_ins"()
+trigger | public.roles.roles_tenant_fk | O "RI_FKey_check_upd"()
+trigger | public.roles.roles_tenant_immutable | O public.forbid_role_tenant_change() CREATE TRIGGER roles_tenant_immutable BEFORE UPDATE OF tenant_id ON public.roles FOR EACH ROW EXECUTE FUNCTION public.forbid_role_tenant_change()
+trigger | public.security_events.security_events_immutable | O public.forbid_security_event_mutation() CREATE TRIGGER security_events_immutable BEFORE DELETE OR UPDATE ON public.security_events FOR EACH ROW EXECUTE FUNCTION public.forbid_security_event_mutation()
+trigger | public.security_events.security_events_no_truncate | O public.forbid_security_event_mutation() CREATE TRIGGER security_events_no_truncate BEFORE TRUNCATE ON public.security_events FOR EACH STATEMENT EXECUTE FUNCTION public.forbid_security_event_mutation()
+trigger | public.tenant_settings.tenant_settings_tenant_fk | O "RI_FKey_check_ins"()
+trigger | public.tenant_settings.tenant_settings_tenant_fk | O "RI_FKey_check_upd"()
+trigger | public.tenants.memberships_tenant_fk | O "RI_FKey_cascade_del"()
+trigger | public.tenants.memberships_tenant_fk | O "RI_FKey_noaction_upd"()
+trigger | public.tenants.roles_tenant_fk | O "RI_FKey_cascade_del"()
+trigger | public.tenants.roles_tenant_fk | O "RI_FKey_noaction_upd"()
+trigger | public.tenants.tenant_settings_tenant_fk | O "RI_FKey_cascade_del"()
+trigger | public.tenants.tenant_settings_tenant_fk | O "RI_FKey_noaction_upd"()
+trigger | public.users.memberships_user_fk | O "RI_FKey_cascade_del"()
+trigger | public.users.memberships_user_fk | O "RI_FKey_noaction_upd"()

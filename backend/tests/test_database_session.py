@@ -1,6 +1,6 @@
 import pytest
 
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, Settings
 from app.database.session import (
     build_database_url,
     build_runtime_database_url,
@@ -13,8 +13,8 @@ def make_settings() -> Settings:
     return Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
-def make_migration_settings() -> MigrationSettings:
-    return MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+def make_migration_settings() -> BootstrapSettings:
+    return BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
 def test_url_is_built_from_settings(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -54,6 +54,36 @@ Quality tools run on Windows from `backend` using the virtual environment:
 
 After changing dependencies in `pyproject.toml`, regenerate the lock files (see README) and rebuild: `docker compose up -d --build`.
 
+## Database backup and restore
+
+Run as the superuser. A dump as `app_owner` stops with an error, because RLS hides rows from it. Never use `docker compose down -v`.
+
+1. Stop the API: `docker compose stop api`
+2. Write the dump inside the container, then copy it out. Redirecting binary output in PowerShell can damage the file.
+
+       docker compose exec -T postgres pg_dump -U app_user -d voice_sales_agent -Fc -f /tmp/backup.dump
+       docker compose exec -T postgres pg_dumpall -U app_user --globals-only -f /tmp/roles.sql
+       docker compose cp postgres:/tmp/backup.dump "D:\Backups\backup.dump"
+       docker compose cp postgres:/tmp/roles.sql "D:\Backups\roles.sql"
+
+3. Keep both files outside the repository. `roles.sql` contains password hashes.
+4. Test the restore in a separate throwaway database before relying on it.
+
+Restore into a new, empty database or volume, never over the old one: first the roles, then `pg_restore`, then run `db-bootstrap`. It sets passwords again; the dump does not contain database-level CONNECT grants, which every role currently has through PostgreSQL's default.
+
+## Rolling back migration 0012
+
+Only this command, not plain Alembic:
+
+    docker compose stop api
+    docker compose --profile bootstrap run --rm db-bootstrap python -m app.database.provision --rollback-owner
+
+- Later migrations must be rolled back first: `docker compose --profile migrate run --rm migrate alembic downgrade 0012`.
+- It locks the `app_owner` login, ends its sessions, compares the stored code with `fingerprint_0012.txt`, and only then gives the tables back to `app_user` and removes both roles. Rows are not touched.
+- If anything differs, it stops, lists the differences and unlocks the login. Find out who added the object before removing it.
+- `DROP OWNED BY app_owner` would delete the application tables. Never use it.
+- Afterwards start the matching older version of the code.
+
 ## Known local issues
 
 - **401 from Docker Hub when pulling a public image:** stale saved login. Run `docker logout`, then pull again.
@@ -66,9 +96,10 @@ File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull request
 - Job `quality`: locked install, Ruff lint, Ruff format check, Pyright, migrations on a Postgres service container, Pytest with coverage (including the Row-Level Security integration tests), pip-audit.
 - Job `docker-build`: builds the image using the project Dockerfile and scans it with Trivy. Nothing is pushed.
 - Job `secret-scan`: Gitleaks over the full history.
-- Job `compose-integration`: starts the stack, runs the `migrate` service and the smoke test, then imports the Keycloak realm into an empty database checks the discovery document, and calls the API with a real token (`scripts/auth_smoke.py`).
+- Job `compose-integration`: starts the stack, runs `db-bootstrap`, `migrate` and the smoke test, then imports the Keycloak realm into an empty database, checks the discovery document, and calls the API with a real token (`scripts/auth_smoke.py`).
 - The `quality` job also checks migrations up, down and up, enforces the coverage floor and runs Bandit.
-- The `secret-scan` and `compose-integration` jobs are not yet required checks in the `protect-main` ruleset.
+- The last step of `compose-integration` tests backup, restore and the 0012 rollback on `postgres:16-alpine`.
+- All four jobs are required checks in the `protect-main` ruleset.
 - A failing step fails the job and the check.
 
 ### Action pinning

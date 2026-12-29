@@ -7,7 +7,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, Settings
 from app.database.session import (
     build_database_url,
     build_platform_database_url,
@@ -33,7 +33,7 @@ def settings() -> Settings:
 
 @pytest.fixture(scope="module")
 def owner_engine() -> Iterator[Engine]:
-    owner_settings = MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    owner_settings = BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
     engine = create_engine(build_database_url(owner_settings))
     yield engine
     engine.dispose()

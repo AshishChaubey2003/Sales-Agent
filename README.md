@@ -20,14 +20,14 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/api/                         health and tenants endpoints
       app/database/                    engine, sessions, tenant context, audit, provisioning
       app/logging_config.py            JSON logs and secret redaction
-      migrations/                      Alembic migrations (0001 to 0011)
+      migrations/                      Alembic migrations (0001 to 0012)
       tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
       requirements-dev.lock            pinned runtime + dev dependencies
     infra/docker/Dockerfile            API image
     scripts/                           migration checks and Compose smoke test
-    compose.yaml                       api + postgres + redis + one-off migrate
+    compose.yaml                       api + postgres + redis + one-off db-bootstrap and migrate
     .env.example                       safe configuration template
     docs/DEVOPS.md                     DevOps decisions and workflow
 
@@ -90,7 +90,7 @@ Run a command inside the API container (this runs in Linux inside the container,
 - **quality job:** locked install, Ruff lint, Ruff format check, Pyright, migration up/down/up checks, Pytest with a 95 percent coverage floor, Bandit, pip-audit
 - **docker-build job:** builds the API image and scans it with Trivy (no push, no deploy)
 - **secret-scan job:** Gitleaks over the full history
-- **compose-integration job:** starts the stack, runs `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`
+- **compose-integration job:** starts the stack, runs `db-bootstrap`, `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`, and last tests backup, restore and the 0012 rollback
 
 ## Logging
 
@@ -118,15 +118,26 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 
 ## Database, migrations and roles
 
-Three Postgres roles are used. `app_user` (owner) runs migrations only, and its credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`) are given only to the one-off `migrate` service, never to the `api` service. `app_runtime` is what the API connects with, and Row-Level Security applies to it. `app_platform` is a second login that only the two platform admin endpoints use. The API refuses to open a database connection without `APP_RUNTIME_PASSWORD`, so it never falls back to the owner role.
+| Role | Used by | Rights |
+|---|---|---|
+| `app_user` | `db-bootstrap` only | Superuser. First setup, passwords, migrations up to 0012 |
+| `app_owner` | `migrate` | Owns the tables, runs migrations from 0013 on. Not a superuser, forced RLS applies to it |
+| `app_runtime` | API | Normal endpoints, RLS applies |
+| `app_platform` | API | The two platform admin endpoints |
+| `app_maintenance` | nobody yet | Cannot log in and has no rights. Reserved for the audit purge |
 
-Apply migrations and set the runtime role password with one command:
+The API container gets neither the superuser nor the `app_owner` password, and never falls back to another role.
 
+First setup, or after changing a database password:
+
+    docker compose --profile bootstrap run --rm db-bootstrap
     docker compose --profile migrate run --rm migrate
 
-The `migrate` service runs `alembic upgrade head`, sets the `app_runtime` password from `APP_RUNTIME_PASSWORD` and the `app_platform` password from `APP_PLATFORM_PASSWORD`, and checks that both roles are NOSUPERUSER and NOBYPASSRLS. It is safe to run again (also use it to rotate the runtime password). It stops with an error if `POSTGRES_PASSWORD` or `APP_RUNTIME_PASSWORD` is missing, or if any two passwords are the same. `APP_PLATFORM_PASSWORD` is optional: without it the `app_platform` login is disabled. No password is printed.
+An ordinary update with new migrations needs only `migrate`. Both are safe to run again, stop with a clear message if something is wrong, and never print a password. All database passwords must differ. `APP_PLATFORM_PASSWORD` is optional: without it the `app_platform` login is disabled.
 
-`docker compose exec api alembic ...` no longer works, because the API container has no owner credentials. To see the current migration, run `docker compose --profile migrate run --rm migrate alembic current`.
+**Upgrading a database from before migration 0012:** make a backup (see `docs/DEVOPS.md`), set `APP_OWNER_PASSWORD` in `.env`, rebuild the image, then run both commands above.
+
+To see the current migration: `docker compose --profile migrate run --rm migrate alembic current`.
 
 Passwords are never stored in Git. Generate random, different values and keep them in `.env` (see `.env.example`).
 
@@ -137,7 +148,7 @@ Passwords are never stored in Git. Generate random, different values and keep th
 These endpoints connect as `app_platform`. If `APP_PLATFORM_PASSWORD` is missing or wrong they return 503, and the rest of the API keeps working. After setting or changing it:
 
     docker compose build api
-    docker compose --profile migrate run --rm migrate
+    docker compose --profile bootstrap run --rm db-bootstrap
     docker compose up -d api
 
 ## Login server (Keycloak, local development)

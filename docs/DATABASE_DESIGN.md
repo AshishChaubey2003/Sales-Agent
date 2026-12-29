@@ -1,6 +1,6 @@
 # Database Design
 
-Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0011): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
+Status: design document. It describes the target schema, and most of it is not built. Built so far (migrations 0001 to 0012): `tenants`, `tenant_settings`, `audit_events`, `users`, `roles`, `permissions`, `role_permissions`, `memberships`. Sections 20 to 22 record how the built parts differ from the design.
 
 ## 1. Final decisions
 
@@ -691,7 +691,7 @@ CREATE POLICY tenant_isolation ON messages
 ```
 
 - The tenant context is set with set_config('app.tenant_id', value, true) at the start of each transaction, so it never leaks across pooled connections. If it is missing, no rows match (fail closed).
-- app_owner runs migrations only. app_runtime is not the owner, not a superuser and has no BYPASSRLS. app_maintenance is used for cross-tenant jobs and every run is audited.
+- app_owner runs migrations only (as built: section 27). app_runtime is not the owner, not a superuser and has no BYPASSRLS. app_maintenance is used for cross-tenant jobs and every run is audited.
 - Tables where tenant_id is nullable (evaluation_runs, webhook_events before resolution) expose rows with a null tenant only to platform roles. Exception: system roles in `roles` are readable, not writable, by app_runtime (section 23).
 
 ## 12. Append-only tables
@@ -873,3 +873,39 @@ Migration 0010 replaced the platform admin flag described here, see section 25.
 - RLS is forced. The only policy is for INSERT and requires `target_tenant_id` to match the transaction's tenant setting.
 - If the insert fails, the request is still answered with the same 403 and an error is logged. The event is lost in that case.
 - No API or role for reading events exists yet, and no retention purge is built.
+
+## 27. Schema owner as built (migration 0012)
+
+| | app_user | app_owner | app_maintenance |
+|---|---|---|---|
+| Login | yes | yes | no |
+| Superuser, BYPASSRLS, CREATEROLE, CREATEDB, REPLICATION | yes | no | no |
+| Owns | the database, plus objects nobody moved | 10 tables, 2 sequences, 20 indexes, 4 functions | nothing |
+| Schema `public` | all | USAGE, CREATE | nothing |
+
+- `app_user` is the bootstrap superuser. PostgreSQL 16 does not let it lose that attribute, so it stays, and only `db-bootstrap` uses it.
+- 0001 to 0012 run as superuser: they create roles, and 0009 writes rows that forced RLS would refuse for `app_owner`. Everything later runs as `app_owner`.
+- 0012 moves a fixed list of objects by name. Rows, grants, policies, triggers and constraints stay the same; only owner and grantor change.
+- Roles belong to the whole server. 0012 creates them if missing and stops if existing ones have other flags, memberships or rights.
+
+### Who may run what
+
+Before any step runs, the guard works out the whole path. Revisions up to 0012 need a superuser. Later ones need both the login and the current role to be `app_owner`, so `SET ROLE` is not enough. The guard wraps a private Alembic attribute; if Alembic changes it, migrations stop with an error. SQL made with `--sql` carries its own check. Nothing can stop a superuser who runs SQL by hand.
+
+### Rules for migrations from 0013 on
+
+1. Migrations run with `row_security = off`. A statement that RLS would filter fails, instead of changing zero rows.
+2. To change rows in a forced-RLS table: `NO FORCE ROW LEVEL SECURITY`, change, `FORCE ROW LEVEL SECURITY`, in one migration.
+3. Put foreign keys to forced-RLS tables in `CREATE TABLE`. Adding one later to an existing table needs rule 2 on the referenced table, and on its own table if that is forced too.
+4. Give every grant explicitly. New tables and functions give nobody access. Do not add default privileges for tables.
+5. Use identity columns, not `serial`, which would need an extra sequence grant.
+6. New roles and extensions belong to `db-bootstrap`, not to migrations.
+7. Do not keep a superuser-run script that writes to application tables.
+
+### Why the fingerprint exists
+
+A trigger runs with the rights of whoever changes the row. If `app_owner` stored a trigger and a superuser then wrote to that table, the trigger would run as superuser. Alembic writes to `alembic_version`, so a rollback as superuser would be enough.
+
+`app/database/fingerprint.py` lists, from the catalogs only and with `search_path = pg_catalog`, everything not owned by a superuser: relations, columns, defaults, constraints, indexes with expressions, triggers, rules and views, policies, functions, operators, casts, transforms, types, inheritance, grants, default privileges, schemas, languages, extensions and event triggers. A second list takes every owned object of any kind from `pg_shdepend`, so an object type nobody thought of still shows up. The result must equal `fingerprint_0012.txt` before Alembic does anything as superuser.
+
+Not included: planner statistics settings on columns, which hold numbers and no code, and rows in tables. A PostgreSQL version that prints definitions differently makes the check fail, which blocks the rollback rather than allowing it.

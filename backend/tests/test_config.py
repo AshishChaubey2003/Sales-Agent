@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, Settings
 
 
 def make_settings() -> Settings:
@@ -9,8 +9,8 @@ def make_settings() -> Settings:
     return Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
-def make_migration_settings() -> MigrationSettings:
-    return MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+def make_migration_settings() -> BootstrapSettings:
+    return BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
 def test_runtime_settings_load_without_owner_credentials(

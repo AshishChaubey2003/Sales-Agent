@@ -3,15 +3,30 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, OwnerSettings, Settings
 
 
-def build_database_url(settings: MigrationSettings) -> URL:
-    """Owner role ka URL. Sirf migrations isse chalti hain, API nahi."""
+def build_database_url(settings: BootstrapSettings) -> URL:
+    """Superuser ka URL. Sirf `db-bootstrap` (aur tests) ke liye, API nahi."""
     return URL.create(
         drivername="postgresql+psycopg",
         username=settings.postgres_user,
         password=settings.postgres_password.get_secret_value(),
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        database=settings.postgres_db,
+    )
+
+
+def build_owner_database_url(settings: OwnerSettings) -> URL:
+    """app_owner ka URL. 0012 ke baad ki migrations isse chalti hain."""
+    password = settings.app_owner_password
+    if password is None or not password.get_secret_value():
+        raise ValueError("APP_OWNER_PASSWORD is not set")
+    return URL.create(
+        drivername="postgresql+psycopg",
+        username="app_owner",
+        password=password.get_secret_value(),
         host=settings.postgres_host,
         port=settings.postgres_port,
         database=settings.postgres_db,

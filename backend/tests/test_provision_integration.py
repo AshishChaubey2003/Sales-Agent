@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, Settings
 from app.database.provision import provision
 from app.database.session import build_runtime_database_url
 
@@ -14,8 +14,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def owner_settings() -> MigrationSettings:
-    return MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+def owner_settings() -> BootstrapSettings:
+    return BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
 def runtime_settings() -> Settings:
