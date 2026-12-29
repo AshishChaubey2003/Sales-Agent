@@ -233,7 +233,7 @@ Merged as PR #59 (merge commit c14e744, feature commit cc1e0d1, 25 files) on 202
 | Purge on the Compose stack | VERIFIED | scripts/audit_purge_smoke.sh in the Compose job: rights, dry run, apply with nothing expired, no password |
 | Tests and quality gates | VERIFIED | pytest 494 passed, coverage 97.51 percent (floor 95) in CI; Ruff, Pyright, Bandit, pip-audit, Gitleaks and Trivy clean |
 | Same server, second database: 0012 refuses while `app_maintenance` has login or rights | DEFERRED | documented limit of merged 0012; one database per server |
-| On the owner's Windows machine (0014 and a new password) | NOT STARTED | needs separate approval and a backup first |
+| On the owner's Windows machine (0014 and a new password) | VERIFIED | approved by the owner; backup `before-0014.dump` (41,010 bytes, 11 table-data entries) taken first; terminal output on 2026-12-29: `alembic_version` 0014, `app_maintenance` login on without superuser or BYPASSRLS, DELETE yes and UPDATE/TRUNCATE no, owns nothing, audit rows unchanged (2), API healthy with no owner or maintenance password in its container, dry run reported 0 rows expired and deleted nothing |
 | Retention for `security_events` | NOT STARTED | separate task |
 | Scheduler for the purge | DEFERRED | manual job by owner decision |
 
@@ -298,7 +298,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | app_runtime has INSERT only on audit_events | VERIFIED | runtime cannot SELECT, UPDATE, DELETE or TRUNCATE, cannot insert for another tenant; owner is blocked by the trigger; 9 integration tests passed on real Postgres and in CI |
 | POST /tenants writes an audit event in the same transaction | VERIFIED | 3 unit tests; on the real stack the audit row showed platform_admin, tenant.create, success, detail only the slug, and it survived deleting the tenant; PR #25 |
 | Audit events for denied or failed calls | IN PROGRESS | authenticated 403 denials are stored (P2-8); 401 and other failures are only logged; storing 401 is a separate task after P2-11 |
-| 365-day audit purge | VERIFIED | P2-9 (PR #59): migration 0014 and the manual `audit-purge` job; not yet applied on the owner's machine |
+| 365-day audit purge | VERIFIED | P2-9 (PR #59): migration 0014 and the manual `audit-purge` job; applied on the owner's machine on 2026-12-29 |
 | Monthly partitioning of audit_events | DEFERRED | noted in DATABASE_DESIGN.md section 20 |
 
 ## Phase 2: known gaps
