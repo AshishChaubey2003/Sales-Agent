@@ -46,6 +46,21 @@ Merged as PR #28 (merge commit 41748ea) on 2026-12-29. Checks: https://github.co
 | Existing CI jobs and 60 tests preserved | VERIFIED | "Lint, types, tests, audit" and "Docker image build" required checks still green; pytest 60 passed locally |
 | New jobs added to required checks | NOT STARTED | owner action in ruleset protect-main: add "Secret scan (gitleaks)" and "Compose integration test" |
 
+## P2-1: owner credential separation
+
+Merged as PR #30 (merge commit 0dd36b7, feature commit 5d0a945, 18 files) on 2026-12-29. The PR page showed "4 checks passed" at merge. Individual job results and a CI run URL were not captured, so none are recorded here. Local results below come from a throwaway PostgreSQL 16 sandbox (Python 3.13), not from GitHub CI.
+
+| Item | Status | Evidence |
+|---|---|---|
+| API container has no owner credentials | VERIFIED (design and local tests) | `Settings` no longer has owner user or password; compose.yaml `api` service has no POSTGRES_USER or POSTGRES_PASSWORD; tests/test_compose_security.py parses compose.yaml; a new CI step fails if the api container env contains them. The CI step result for this PR is not individually recorded |
+| Migration service sets the runtime role password | VERIFIED (local) | `python -m app.database.provision` (compose profile `migrate`) runs alembic upgrade head, then ALTER ROLE with the password from APP_RUNTIME_PASSWORD; ran locally with rc 0 |
+| Runtime role stays NOSUPERUSER and NOBYPASSRLS with forced RLS | VERIFIED (local) | provision validates role flags after setting the password; scripts/check_migrations.sh assertions passed locally; no RLS or audit migration was changed |
+| Safe failure when credentials are missing or equal | VERIFIED (local) | unit tests: missing or empty APP_RUNTIME_PASSWORD, runtime password equal to owner password, and missing owner password all stop with exit code 1 or 2 and print no password |
+| Repeatable and rotation-safe | VERIFIED (local) | integration tests on real PostgreSQL: provision twice works, rotating the password rejects the old one, a password with special characters works |
+| Tests and quality gates | VERIFIED (local) | pytest 82 passed (was 60), coverage 96.14 percent (floor 95), Ruff, Pyright and Bandit clean, actionlint clean |
+| Docker Compose `migrate` path in GitHub CI | PASSED AT MERGE (job detail not recorded) | the Compose integration job runs `docker compose --profile migrate run --rm migrate`; the PR showed 4 checks passed |
+| Developer note | INFO | `docker compose exec api alembic ...` no longer works; use `docker compose --profile migrate run --rm migrate` |
+
 ## Phase 1 and 2: backend foundation and tenant security
 
 | Item | Status | Evidence |
