@@ -17,6 +17,7 @@ hdr_json="Content-Type: application/json"
 
 expect "GET /health" "$(code "$BASE/health")" 200
 expect "GET /health/db (runtime role connects)" "$(code "$BASE/health/db")" 200
+expect "GET /health/redis" "$(code "$BASE/health/redis")" 200
 expect "POST /tenants without token is rejected" \
   "$(code -X POST -H "$hdr_json" -d "$body" "$BASE/tenants")" 401
 expect "POST /tenants with wrong token is rejected" \

@@ -90,7 +90,23 @@ Run a command inside the API container (this runs in Linux inside the container,
 - **quality job:** locked install, Ruff lint, Ruff format check, Pyright, migration up/down/up checks, Pytest with a 95 percent coverage floor, Bandit, pip-audit
 - **docker-build job:** builds the API image and scans it with Trivy (no push, no deploy)
 - **secret-scan job:** Gitleaks over the full history
-- **compose-integration job:** starts the stack, runs `db-bootstrap`, `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`, and last tests backup, restore and the 0012 rollback
+- **compose-integration job:** starts the stack, runs `db-bootstrap`, `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`, checks the rate limits and a Redis outage with `scripts/rate_limit_smoke.sh`, and last tests backup, restore and the 0012 rollback
+
+## Rate limits
+
+Counters live in Redis and are shared by all API workers. A minute starts with the first counted request. Over the limit the API answers 429 with `Retry-After` in seconds.
+
+| Variable | Default per minute | Counts | Per |
+|---|---|---|---|
+| `RATE_LIMIT_ADMIN_FAILURES` | 5 | wrong or missing `X-Admin-Token` | client IP |
+| `RATE_LIMIT_LOGIN_FAILURES` | 30 | wrong or missing login token | client IP |
+| `RATE_LIMIT_USER_REQUESTS` | 120 | requests with a valid login token | user |
+| `RATE_LIMIT_USER_DENIALS` | 20 | 403 answers | user |
+
+- After 5 wrong admin tokens, the correct one from that IP also waits. A valid login token is never blocked by other people's failures from the same IP.
+- If Redis is down, admin endpoints answer 503 and everything else works without limits. `GET /health/redis` shows the state.
+- Redis holds only SHA-256 hashes of IP addresses and user IDs, and counts. No tokens.
+- Behind a load balancer, set `TRUSTED_PROXY_IPS` to its address or network. Otherwise all clients share the load balancer's IP limit. Never use `*`: any client could then fake its address.
 
 ## Logging
 
@@ -214,4 +230,4 @@ To protect a new endpoint, put `tenant_id` in the path and add `Depends(require_
 
 ## Tests
 
-From the `backend` folder, `python -m pytest -q` runs the normal tests. Integration tests (Row-Level Security, audit, provisioning, identity tables) need a real Postgres and are skipped unless `INTEGRATION_DB=1`. CI runs them against a Postgres service container.
+From the `backend` folder, `python -m pytest -q` runs the normal tests. Integration tests (Row-Level Security, audit, provisioning, identity tables) need a real Postgres and are skipped unless `INTEGRATION_DB=1`. Rate limit tests need a real Redis and `INTEGRATION_REDIS=1`. CI runs both against service containers.

@@ -2,10 +2,13 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
+from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.cache.client import get_redis
 from app.database.dependencies import get_session
 
 logger = logging.getLogger(__name__)
@@ -32,3 +35,18 @@ def health_db(response: Response, session: SessionDep) -> dict[str, str]:
         response.status_code = 503
         return {"status": "unhealthy", "database": "down"}
     return {"status": "healthy", "database": "up"}
+
+
+@router.get("/health/redis")
+def health_redis(
+    response: Response, redis: Annotated[Redis, Depends(get_redis)]
+) -> dict[str, str]:
+    """Redis ko PING karta hai."""
+    try:
+        redis.ping()
+    except (RedisError, OSError) as error:
+        # Sirf error ka naam: poore text me host aur port hote hain.
+        logger.error("redis health check failed: %s", type(error).__name__)
+        response.status_code = 503
+        return {"status": "unhealthy", "redis": "down"}
+    return {"status": "healthy", "redis": "up"}

@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "alembic>=1.13",
     "pyjwt[crypto]>=2.15",
+    "redis>=8.2",
 ]
 
 [project.optional-dependencies]
@@ -48,6 +49,7 @@ typeCheckingMode = "standard"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra --strict-markers"
+markers = ["real_limiter: asli rate limiter use karta hai (tests/conftest.py)"]
 
 [tool.coverage.run]
 source = ["app"]

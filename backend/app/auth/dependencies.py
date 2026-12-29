@@ -4,7 +4,7 @@ import logging
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.tokens import (
@@ -13,6 +13,12 @@ from app.auth.tokens import (
     JwksCache,
     KeysUnavailable,
     TokenVerifier,
+)
+from app.cache.rate_limit import (
+    RateLimiter,
+    client_ip,
+    get_rate_limiter,
+    limit_or_continue,
 )
 from app.config import Settings
 from app.database.dependencies import get_settings
@@ -49,17 +55,35 @@ def _unauthorized(detail: str) -> HTTPException:
     )
 
 
+def user_identity(user: AuthenticatedUser) -> str:
+    return f"{user.issuer}\0{user.subject}"
+
+
 def require_user(
+    request: Request,
     verifier: Annotated[TokenVerifier | None, Depends(get_token_verifier)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ) -> AuthenticatedUser:
     if verifier is None:
         # Keycloak set hi nahi hai, to band rakho (fail closed).
         raise HTTPException(status_code=503, detail="Authentication is not configured")
+
+    def reject(detail: str) -> HTTPException:
+        # Sahi token wale isse nahi rukte: ek IP ke peeche poora office ho sakta hai.
+        limit_or_continue(
+            limiter,
+            "login-failures",
+            client_ip(request),
+            settings.rate_limit_login_failures,
+        )
+        return _unauthorized(detail)
+
     if credentials is None:
-        raise _unauthorized("Not authenticated")
+        raise reject("Not authenticated")
     try:
-        return verifier.verify(credentials.credentials)
+        user = verifier.verify(credentials.credentials)
     except KeysUnavailable:
         raise HTTPException(
             status_code=503, detail="Authentication is not available"
@@ -67,4 +91,11 @@ def require_user(
     except InvalidToken as error:
         # Sirf wajah ka naam log hota hai, token kabhi nahi.
         logger.info("token rejected: %s", error)
-        raise _unauthorized("Invalid token") from None
+        raise reject("Invalid token") from None
+    limit_or_continue(
+        limiter,
+        "user-requests",
+        user_identity(user),
+        settings.rate_limit_user_requests,
+    )
+    return user

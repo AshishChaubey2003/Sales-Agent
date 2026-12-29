@@ -15,9 +15,11 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.auth.dependencies import require_user
+from app.auth.dependencies import require_user, user_identity
 from app.auth.tokens import AuthenticatedUser
-from app.database.dependencies import get_session
+from app.cache.rate_limit import RateLimiter, get_rate_limiter, limit_or_continue
+from app.config import Settings
+from app.database.dependencies import get_session, get_settings
 from app.database.security_events import record_denied_access
 from app.database.tenant_context import set_tenant
 
@@ -52,6 +54,8 @@ def require_permission(permission: str) -> Callable[..., TenantAccess]:
         tenant_id: UUID,
         user: Annotated[AuthenticatedUser, Depends(require_user)],
         session: Annotated[Session, Depends(get_session)],
+        settings: Annotated[Settings, Depends(get_settings)],
+        limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     ) -> TenantAccess:
         set_tenant(session, tenant_id)
         user_id = session.execute(
@@ -66,6 +70,14 @@ def require_permission(permission: str) -> Callable[..., TenantAccess]:
         if user_id is None:
             # Sab wajah ka ek hi jawab: tenant hai ya nahi, ye pata na chale.
             logger.info("access denied: %s", permission)
+            # Hadd ke baad 429: us request ka record nahi banta, isliye ek user
+            # security_events ko bhar nahi sakta.
+            limit_or_continue(
+                limiter,
+                "user-denials",
+                user_identity(user),
+                settings.rate_limit_user_denials,
+            )
             record_denied_access(
                 session,
                 issuer=user.issuer,

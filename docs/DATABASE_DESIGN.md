@@ -864,7 +864,7 @@ Migration 0010 replaced the platform admin flag described here, see section 25.
 
 ## 26. Security events as built (migration 0011)
 
-- Decision (owner, 2026-12-29): store authenticated 403 denials only. 401 failures stay in the application logs until rate limiting exists, because anyone can cause them without logging in.
+- Decision (owner, 2026-12-29): store authenticated 403 denials only. 401 failures stay in the application logs, because anyone can cause them without logging in. Rate limiting now exists (P2-11); storing them is a separate task.
 - Columns: `id`, `created_at`, `user_id`, `target_tenant_id`, `permission`, `request_id`. No token, issuer, subject or other personal data.
 - `user_id` is null when the token is valid but no row in `users` matches it.
 - `target_tenant_id` is what the client asked for. The tenant may not exist, so there is no foreign key. It is a separate table so that an outsider cannot add rows to another tenant's `audit_events`.

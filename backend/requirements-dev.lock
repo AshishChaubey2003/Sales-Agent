@@ -151,6 +151,8 @@ python-dotenv==1.2.4
     #   uvicorn
 pyyaml==6.0.5
     # via uvicorn
+redis==8.2.1
+    # via voice-sales-agent-backend (pyproject.toml)
 requests==2.34.2
     # via
     #   cachecontrol

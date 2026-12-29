@@ -123,3 +123,12 @@ def test_realm_clients_block_password_grant_and_require_pkce() -> None:
     assert web["implicitFlowEnabled"] is False
     assert web["attributes"]["pkce.code.challenge.method"] == "S256"
     assert load_realm()["registrationAllowed"] is False
+
+
+def test_no_proxy_is_trusted_by_default() -> None:
+    """Uvicorn ka apna default localhost par bharosa karta hai: jhoothe IP ka raasta."""
+    root = Path(__file__).parents[2]
+    compose = (root / "compose.yaml").read_text(encoding="utf-8")
+    dockerfile = (root / "infra/docker/Dockerfile").read_text(encoding="utf-8")
+    assert "FORWARDED_ALLOW_IPS: ${TRUSTED_PROXY_IPS:-}\n" in compose
+    assert "FORWARDED_ALLOW_IPS=\n" in dockerfile

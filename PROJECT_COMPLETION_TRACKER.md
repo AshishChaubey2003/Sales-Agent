@@ -215,6 +215,23 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 | Migration 0013 on the owner's Windows machine | NOT STARTED | needs separate approval |
 | Marking a tenant as deleted | NOT STARTED | needs an offboarding design |
 
+## P2-11: rate limiting
+
+In review, not merged. Limits and Redis failure rule approved by the owner on 2026-12-29. No migration.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Four limits: admin 5 and login 30 per IP, requests 120 and denials 20 per user | IN PROGRESS | tests/test_rate_limit_integration.py on real Redis |
+| Atomic count shared by workers | IN PROGRESS | tests with 20 threads and with 4 processes; 4 Uvicorn workers checked by hand |
+| 429 with an accurate `Retry-After` | IN PROGRESS | integration tests; scripts/rate_limit_smoke.sh |
+| Redis down: admin 503, users continue | IN PROGRESS | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh stops Redis |
+| No token, user ID or IP address in Redis | IN PROGRESS | integration test reads back every new key and value |
+| `X-Forwarded-For` ignored unless the proxy is trusted | IN PROGRESS | tests/test_rate_limit.py; scripts/rate_limit_smoke.sh |
+| `GET /health/redis` | IN PROGRESS | healthy and unhealthy tests |
+| On the owner's Windows machine | NOT STARTED | needs an image rebuild and API restart, no migration |
+| Storing 401 failures in the database | NOT STARTED | separate task |
+| Redis password and TLS in production | NOT STARTED | part of the production setup |
+
 ## P0-1 and P0-2: documentation
 
 Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37 (merge commit be916d2, commit a263b8a). CI run links and job results for these two pull requests were not captured, so none are recorded.
@@ -241,7 +258,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | Same RLS tests in CI with a Postgres service | VERIFIED | Backend CI Pytest after PR #26: 60 passed, none skipped (39 normal plus 21 integration tests on the Postgres service), coverage 97 percent |
 | Tenants API (POST /tenants, GET /tenants/slug) with platform admin token | VERIFIED | 6 unit tests (503 without token, 401 wrong token, 201, 409, 422, 404); on the real stack a created tenant was read back with 200; PR #21 (73706ae) |
 | 401 and 409 on the real stack | VERIFIED | API server log on the real stack after migration 0006 showed 401, 201, 409, 200 and 404 for the five calls |
-| Redis used by the API (health check) | NOT STARTED | the Redis container runs, the API does not use it yet |
+| Redis used by the API (health check) | IN PROGRESS | P2-11 |
 | GET /tenants (list) | VERIFIED | P2-10 (PR #55) |
 | RLS on the tenants table | VERIFIED | migration 0006 applied in Docker (alembic current 0006); 6 integration tests on real Postgres and in CI; the API still worked afterwards; PR #26 (d7bb65d). Limit: see the admin flag row below |
 | Audit events (append-only) | NOT STARTED | |
@@ -257,7 +274,7 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | Migration 0005: append-only audit_events | VERIFIED | applied in Docker; 9 audit integration tests on real Postgres and in CI; PR #25 (42ce2cd) |
 | app_runtime has INSERT only on audit_events | VERIFIED | runtime cannot SELECT, UPDATE, DELETE or TRUNCATE, cannot insert for another tenant; owner is blocked by the trigger; 9 integration tests passed on real Postgres and in CI |
 | POST /tenants writes an audit event in the same transaction | VERIFIED | 3 unit tests; on the real stack the audit row showed platform_admin, tenant.create, success, detail only the slug, and it survived deleting the tenant; PR #25 |
-| Audit events for denied or failed calls | IN PROGRESS | authenticated 403 denials are stored (P2-8); 401 and other failures are only logged, 401 waits for rate limiting (P2-11) |
+| Audit events for denied or failed calls | IN PROGRESS | authenticated 403 denials are stored (P2-8); 401 and other failures are only logged; storing 401 is a separate task after P2-11 |
 | 365-day audit purge | NOT STARTED | must be an audited maintenance procedure |
 | Monthly partitioning of audit_events | DEFERRED | noted in DATABASE_DESIGN.md section 20 |
 
