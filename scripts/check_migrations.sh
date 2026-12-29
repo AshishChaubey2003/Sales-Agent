@@ -121,6 +121,10 @@ schema() {
 }
 acl() { q "select relname, relowner::regrole, relacl from pg_class where relnamespace = 'public'::regnamespace order by 1"; }
 
+# Extension db-bootstrap ka kaam hai, 0012 ka nahi (0015 ise maangti hai). Pehle
+# se laga do, taaki neeche ka farak sirf 0012 ka ho.
+q "create extension if not exists btree_gist" >/dev/null
+
 work="$(mktemp -d)"
 rows > "$work/rows.before"; schema > "$work/schema.before"; acl > "$work/acl.before"
 

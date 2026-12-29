@@ -14,7 +14,7 @@ q() { docker compose exec -T postgres psql -U app_user -d voice_sales_agent -Atc
 run() { docker compose --profile maintenance run --rm audit-purge "$@"; }
 
 before="$(q "select count(*) from audit_events")"
-expect "migration 0014 is applied" "$(q "select version_num from alembic_version")" "0014"
+expect "migration 0014 or later is applied" "$(q "select version_num >= '0014' from alembic_version")" "t"
 expect "app_maintenance can log in, without BYPASSRLS" \
   "$(q "select rolcanlogin::text || ',' || rolsuper::text || ',' || rolbypassrls::text from pg_roles where rolname = 'app_maintenance'")" \
   "true,false,false"
