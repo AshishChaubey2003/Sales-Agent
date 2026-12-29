@@ -50,7 +50,7 @@ class FakeSession:
 def make_settings(token: str | None) -> Settings:
     settings = Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]
-        postgres_password=SecretStr("x"),
+        app_runtime_password=SecretStr("x"),
     )
     settings.platform_admin_token = None if token is None else SecretStr(token)
     return settings

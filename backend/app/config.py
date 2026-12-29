@@ -13,10 +13,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
 
-    # Owner role: sirf migrations ke liye.
+    # Database ka thikana. Owner ka user/password yahan NAHI hai (MigrationSettings).
     postgres_db: str = "voice_sales_agent"
-    postgres_user: str = "app_user"
-    postgres_password: SecretStr
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
@@ -29,5 +27,25 @@ class Settings(BaseSettings):
 
     redis_host: str = "localhost"
     redis_port: int = 6379
+
+    model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
+
+
+class MigrationSettings(BaseSettings):
+    """Migrations aur provisioning ki settings. Owner credentials sirf yahan hain.
+
+    API process ise import nahi karta. Compose me sirf `migrate` service ko
+    owner credentials milte hain, `api` service ko nahi.
+    """
+
+    postgres_db: str = "voice_sales_agent"
+    postgres_user: str = "app_user"
+    postgres_password: SecretStr
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+
+    # Runtime role ka naya password. Owner password se alag secret hona chahiye.
+    app_runtime_user: str = "app_runtime"
+    app_runtime_password: SecretStr | None = None
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")

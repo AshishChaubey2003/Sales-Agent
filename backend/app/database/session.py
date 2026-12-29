@@ -2,10 +2,10 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.config import Settings
+from app.config import MigrationSettings, Settings
 
 
-def build_database_url(settings: Settings) -> URL:
+def build_database_url(settings: MigrationSettings) -> URL:
     """Owner role ka URL. Sirf migrations isse chalti hain, API nahi."""
     return URL.create(
         drivername="postgresql+psycopg",
