@@ -35,4 +35,5 @@ All notable changes to this project are recorded here.
 - Migration 0009: `owner`, `admin` and `agent` system roles
 - Migration 0010: `app_platform` database role for the platform admin endpoints (`APP_PLATFORM_PASSWORD`); `app_runtime` can no longer create or list tenants
 - Migration 0011: append-only `security_events` table; every authenticated 403 is stored
+- Migration 0012: `app_owner`, not a superuser, owns the schema and runs later migrations; `app_maintenance` is reserved. New `db-bootstrap` service, `APP_OWNER_PASSWORD`, a migration guard and a checked rollback
 - `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`

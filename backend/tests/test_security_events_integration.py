@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_token_verifier, require_user
 from app.auth.tokens import AuthenticatedUser, InvalidToken
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, Settings
 from app.database import security_events
 from app.database.dependencies import get_session
 from app.database.session import build_database_url, build_runtime_database_url
@@ -36,7 +36,7 @@ CLEANUP = (
 
 @pytest.fixture(scope="module")
 def owner_engine() -> Iterator[Engine]:
-    settings = MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    settings = BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
     engine = create_engine(build_database_url(settings))
     yield engine
     engine.dispose()

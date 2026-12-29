@@ -1,17 +1,18 @@
 import pytest
 
-from app.config import MigrationSettings
+from app.config import BootstrapSettings
 from app.database.provision import (
     ProvisionError,
     check_credentials,
+    check_owner_password,
     check_platform_password,
     main,
     validate_role_flags,
 )
 
 
-def make_settings() -> MigrationSettings:
-    return MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+def make_settings() -> BootstrapSettings:
+    return BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
 def test_runtime_password_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -58,6 +59,33 @@ def test_platform_password_is_optional(
     assert check_platform_password(make_settings()) == expected
 
 
+@pytest.mark.parametrize("value", [None, ""])
+def test_schema_owner_password_is_required(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.delenv("APP_OWNER_PASSWORD", raising=False)
+    if value is not None:
+        monkeypatch.setenv("APP_OWNER_PASSWORD", value)
+    with pytest.raises(ProvisionError, match="APP_OWNER_PASSWORD is required"):
+        check_owner_password(make_settings())
+
+
+@pytest.mark.parametrize(
+    "reused", ["owner-secret", "runtime-secret", "platform-secret"]
+)
+def test_schema_owner_password_must_differ_from_the_others(
+    monkeypatch: pytest.MonkeyPatch, reused: str
+) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
+    monkeypatch.setenv("APP_PLATFORM_PASSWORD", "platform-secret")
+    monkeypatch.setenv("APP_OWNER_PASSWORD", reused)
+    with pytest.raises(ProvisionError, match="must differ") as info:
+        check_owner_password(make_settings())
+    assert reused not in str(info.value)
+
+
 @pytest.mark.parametrize("reused", ["owner-secret", "runtime-secret"])
 def test_platform_password_must_differ_from_the_others(
     monkeypatch: pytest.MonkeyPatch, reused: str
@@ -76,7 +104,7 @@ def test_main_fails_safely_without_owner_password(
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
     monkeypatch.setenv("APP_RUNTIME_PASSWORD", "runtime-secret")
     monkeypatch.chdir("/")  # asli .env yahan nahi milti
-    monkeypatch.setattr("app.database.provision.MigrationSettings", _no_env_file)
+    monkeypatch.setattr("app.database.provision.BootstrapSettings", _no_env_file)
     assert main() == 2
     err = capsys.readouterr().err
     assert "POSTGRES_PASSWORD" in err
@@ -88,15 +116,15 @@ def test_main_fails_safely_without_runtime_password(
 ) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
     monkeypatch.delenv("APP_RUNTIME_PASSWORD", raising=False)
-    monkeypatch.setattr("app.database.provision.MigrationSettings", _no_env_file)
+    monkeypatch.setattr("app.database.provision.BootstrapSettings", _no_env_file)
     assert main() == 1
     err = capsys.readouterr().err
     assert "APP_RUNTIME_PASSWORD is required" in err
     assert "owner-secret" not in err
 
 
-def _no_env_file() -> MigrationSettings:
-    return MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+def _no_env_file() -> BootstrapSettings:
+    return BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
 class FakeRow:
@@ -128,7 +156,7 @@ def test_main_reports_success(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
-    monkeypatch.setattr("app.database.provision.MigrationSettings", _no_env_file)
+    monkeypatch.setattr("app.database.provision.BootstrapSettings", _no_env_file)
     monkeypatch.setenv("APP_PLATFORM_PASSWORD", "")
     monkeypatch.setattr("app.database.provision.provision", lambda _settings: None)
     assert main() == 0
@@ -141,9 +169,9 @@ def test_main_reports_provision_failure_without_secrets(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
-    monkeypatch.setattr("app.database.provision.MigrationSettings", _no_env_file)
+    monkeypatch.setattr("app.database.provision.BootstrapSettings", _no_env_file)
 
-    def boom(_settings: MigrationSettings) -> None:
+    def boom(_settings: BootstrapSettings) -> None:
         raise ProvisionError("runtime role must be NOSUPERUSER and NOBYPASSRLS")
 
     monkeypatch.setattr("app.database.provision.provision", boom)
@@ -151,3 +179,19 @@ def test_main_reports_provision_failure_without_secrets(
     err = capsys.readouterr().err
     assert "NOSUPERUSER" in err
     assert "owner-secret" not in err
+
+
+def test_rollback_flag_runs_only_the_rollback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setenv("POSTGRES_PASSWORD", "owner-secret")
+    monkeypatch.setattr("app.database.provision.BootstrapSettings", _no_env_file)
+    for name in ("provision", "rollback_owner"):
+        monkeypatch.setattr(
+            f"app.database.provision.{name}", lambda _settings, n=name: calls.append(n)
+        )
+    assert main(["--rollback-owner"]) == 0
+    assert calls == ["rollback_owner"]
+    assert main(["--something-else"]) == 2
+    assert calls == ["rollback_owner"]

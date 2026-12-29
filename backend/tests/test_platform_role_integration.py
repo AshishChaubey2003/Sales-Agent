@@ -10,7 +10,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session
 
-from app.config import MigrationSettings, Settings
+from app.config import BootstrapSettings, Settings
 from app.database import dependencies
 from app.database.provision import provision
 from app.database.session import (
@@ -79,7 +79,7 @@ def settings() -> Settings:
 
 @pytest.fixture(scope="module")
 def owner_engine() -> Iterator[Engine]:
-    owner = MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    owner = BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
     engine = create_engine(build_database_url(owner))
     yield engine
     engine.dispose()
@@ -227,7 +227,7 @@ def test_wrong_platform_password_is_503_and_not_logged(
 
 
 def test_provision_without_platform_password_disables_the_login() -> None:
-    owner = MigrationSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    owner = BootstrapSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
     without = owner.model_copy(update={"app_platform_password": SecretStr("")})
     engine = create_engine(build_platform_database_url(settings()))
     try:

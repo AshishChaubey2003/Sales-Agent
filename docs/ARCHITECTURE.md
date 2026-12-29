@@ -1,6 +1,6 @@
 # Architecture, trust boundaries and data flows
 
-This document describes the target system. Each part is marked **built** or **not built** as of migration 0011. Table details are in `DATABASE_DESIGN.md`.
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0012. Table details are in `DATABASE_DESIGN.md`.
 
 ## Style
 
@@ -36,7 +36,8 @@ Built today: the API process (health and tenants endpoints), PostgreSQL with RLS
 | Staff to API | Token contents | JWT signature and claims, then membership in PostgreSQL | `app/auth` | Built. `POST /tenants` and `GET /tenants/{slug}` still use a temporary admin token (`app/api/admin_auth.py`) |
 | API to PostgreSQL | Mistakes in application code | `app_runtime` role and forced RLS | `app/database`, migrations | Built |
 | API to platform-wide data | The API process itself | A separate database role | `app/database`, migrations | Built for tenants: only `app_platform` can list or create them. The API process holds both passwords, so a fully compromised process still has access |
-| Migration step to database | Long-lived owner credentials in the API | Only the one-off `migrate` service gets them | `app/database/provision.py`, `compose.yaml` | Built |
+| Migration step to database | Long-lived owner credentials in the API, superuser rights in routine migrations | One-off `migrate` service as `app_owner`, which is not a superuser | `app/database/migrate.py`, `compose.yaml` | Built |
+| Schema owner to superuser | Code that `app_owner` stored in the database (triggers, functions) | The superuser never writes to application tables after 0012; Alembic as superuser needs an exact fingerprint match | `app/database/migration_guard.py`, `fingerprint.py` | Built |
 | Model to tools | Every model output | Schema, permission, business rule, idempotency | `app/tools` | Not built |
 | Documents to prompt | Text inside documents | Treated as data, never as instructions | `app/ai` | Not built |
 | System to vendors | Availability and data handling | Timeout, fallback, send only the needed data | `app/ai` adapters, `app/voice` | Not built |
@@ -58,6 +59,8 @@ Open security items:
 
 - MFA is not checked by the API. Access tokens carried no usable MFA claim in tests, so this needs its own decision.
 - An issued token stays valid until it expires (300 seconds), even after logout or after the account is disabled in Keycloak. Tenant access can be cut at once by suspending the membership. `GET /auth/me` reads no database and still answers until expiry. There is no platform-wide disabled flag on `users`.
+- `app_owner` can still tamper with audit data through schema changes: it can disable triggers, lift forced RLS or truncate tables. Accepted by the owner on 2026-12-29. Only a copy of the audit log outside this database would solve it.
+- `X-Admin-Token` is still in use. Removing it is a separate item and needs a Keycloak platform-admin login first.
 - Authenticated 403 denials are stored in `security_events`. 401 failures are only logged. Nothing limits how many denials a logged-in user can cause until rate limiting exists.
 
 ## Data flows (none of these is built)

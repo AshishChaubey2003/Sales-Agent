@@ -160,3 +160,13 @@ def test_platform_role_migration_has_no_password_and_no_broad_grants(
     assert "GRANT ALL" not in sql
     assert "DROP POLICY platform_admin_access ON tenants" in sql
     assert "REVOKE INSERT ON tenants FROM app_runtime" in sql
+
+
+def test_owner_migration_never_uses_bulk_ownership_commands(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0011:0012", sql=True)
+    sql = capsys.readouterr().out
+    assert sql.count(" OWNER TO app_owner;") == 14
+    for forbidden in ("REASSIGN", "DROP OWNED", "GRANT ALL", "PASSWORD"):
+        assert forbidden not in sql
