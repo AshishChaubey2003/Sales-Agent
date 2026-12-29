@@ -19,6 +19,18 @@ def test_api_service_has_no_owner_credentials() -> None:
     assert "APP_RUNTIME_PASSWORD" in env
 
 
+def test_platform_password_is_optional_and_only_for_api_and_migrate() -> None:
+    services = load_services()
+    users = {
+        name
+        for name, service in services.items()
+        if "APP_PLATFORM_PASSWORD" in service.get("environment", {})
+    }
+    assert users == {"api", "migrate"}
+    env = services["api"]["environment"]
+    assert env["APP_PLATFORM_PASSWORD"] == "${APP_PLATFORM_PASSWORD:-}"
+
+
 def test_migrate_service_has_owner_credentials_and_is_opt_in() -> None:
     migrate = load_services()["migrate"]
     assert set(migrate["environment"]) >= OWNER_VARS

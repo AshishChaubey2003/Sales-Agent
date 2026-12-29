@@ -149,3 +149,14 @@ def test_system_roles_are_read_only_for_the_runtime_role(
         assert policy in sql
     grants = [line for line in sql.splitlines() if line.startswith("GRANT")]
     assert grants == ["GRANT SELECT (id, issuer, subject) ON users TO app_runtime;"]
+
+
+def test_platform_role_migration_has_no_password_and_no_broad_grants(
+    alembic_config: Config, capsys: pytest.CaptureFixture[str]
+) -> None:
+    command.upgrade(alembic_config, "0009:0010", sql=True)
+    sql = capsys.readouterr().out
+    assert "PASSWORD" not in sql
+    assert "GRANT ALL" not in sql
+    assert "DROP POLICY platform_admin_access ON tenants" in sql
+    assert "REVOKE INSERT ON tenants FROM app_runtime" in sql

@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from sqlalchemy.exc import IntegrityError
 
 from app.config import Settings
-from app.database.dependencies import get_session, get_settings
+from app.database.dependencies import get_platform_session, get_settings
 from app.main import app
 
 TENANT_ID = UUID("33333333-3333-3333-3333-333333333333")
@@ -51,6 +51,7 @@ def make_settings(token: str | None) -> Settings:
     settings = Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]
         app_runtime_password=SecretStr("x"),
+        app_platform_password=SecretStr("y"),
     )
     settings.platform_admin_token = None if token is None else SecretStr(token)
     return settings
@@ -64,7 +65,7 @@ def client() -> Iterator[TestClient]:
 
 def use(token: str | None, session: FakeSession) -> None:
     app.dependency_overrides[get_settings] = lambda: make_settings(token)
-    app.dependency_overrides[get_session] = lambda: session
+    app.dependency_overrides[get_platform_session] = lambda: session
 
 
 BODY = {"slug": "acme", "name": "Acme"}
@@ -123,3 +124,15 @@ def test_get_unknown_tenant_returns_404(client: TestClient) -> None:
     use(GOOD_TOKEN, session)
     # FakeSession(row=None) ki jagah row ko seedha None karna padta hai.
     assert client.get("/tenants/nope", headers=HEADERS).status_code == 404
+
+
+@pytest.mark.parametrize("password", [None, ""])
+def test_missing_platform_password_closes_admin_endpoints(
+    client: TestClient, password: str | None
+) -> None:
+    settings = make_settings(GOOD_TOKEN)
+    settings.app_platform_password = None if password is None else SecretStr("")
+    app.dependency_overrides[get_settings] = lambda: settings
+    assert client.post("/tenants", json=BODY, headers=HEADERS).status_code == 503
+    assert client.get("/tenants/acme", headers=HEADERS).status_code == 503
+    assert client.get("/health").status_code == 200

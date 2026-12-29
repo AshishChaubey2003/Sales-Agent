@@ -27,6 +27,7 @@ jobs:
       POSTGRES_HOST: localhost
       POSTGRES_PASSWORD: ci-owner-password
       APP_RUNTIME_PASSWORD: ci-runtime-password
+      APP_PLATFORM_PASSWORD: ci-platform-password
       INTEGRATION_DB: "1"
     services:
       postgres:
@@ -131,7 +132,8 @@ jobs:
       # Sirf is run ke liye random throwaway secrets. Kuch bhi log nahi hota.
       - name: Generate throwaway secrets
         run: |
-          for name in POSTGRES_PASSWORD APP_RUNTIME_PASSWORD PLATFORM_ADMIN_TOKEN \
+          for name in POSTGRES_PASSWORD APP_RUNTIME_PASSWORD \
+                      APP_PLATFORM_PASSWORD PLATFORM_ADMIN_TOKEN \
                       KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_DB_PASSWORD; do
             value="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
             echo "::add-mask::$value"
@@ -157,6 +159,9 @@ jobs:
 
       - name: Smoke test
         run: bash scripts/compose_smoke.sh
+
+      - name: Missing or wrong platform password closes only the admin endpoints
+        run: bash scripts/platform_password_smoke.sh
 
       - name: Start Keycloak (realm import from a clean volume)
         run: docker compose --profile auth up -d --wait --wait-timeout 300 keycloak

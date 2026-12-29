@@ -20,7 +20,7 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/api/                         health and tenants endpoints
       app/database/                    engine, sessions, tenant context, audit, provisioning
       app/logging_config.py            JSON logs and secret redaction
-      migrations/                      Alembic migrations (0001 to 0009)
+      migrations/                      Alembic migrations (0001 to 0010)
       tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
@@ -118,21 +118,27 @@ Steps: create a branch, make changes, run local checks, push, open a Pull Reques
 
 ## Database, migrations and roles
 
-Two Postgres roles are used. `app_user` (owner) runs migrations only, and its credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`) are given only to the one-off `migrate` service, never to the `api` service. `app_runtime` is what the API connects with, and Row-Level Security applies to it. The API refuses to open a database connection without `APP_RUNTIME_PASSWORD`, so it never falls back to the owner role.
+Three Postgres roles are used. `app_user` (owner) runs migrations only, and its credentials (`POSTGRES_USER`, `POSTGRES_PASSWORD`) are given only to the one-off `migrate` service, never to the `api` service. `app_runtime` is what the API connects with, and Row-Level Security applies to it. `app_platform` is a second login that only the two platform admin endpoints use. The API refuses to open a database connection without `APP_RUNTIME_PASSWORD`, so it never falls back to the owner role.
 
 Apply migrations and set the runtime role password with one command:
 
     docker compose --profile migrate run --rm migrate
 
-The `migrate` service runs `alembic upgrade head`, sets the `app_runtime` password from `APP_RUNTIME_PASSWORD`, and checks that the role is NOSUPERUSER and NOBYPASSRLS. It is safe to run again (also use it to rotate the runtime password). It stops with an error if `POSTGRES_PASSWORD` or `APP_RUNTIME_PASSWORD` is missing, or if both are the same value. Neither password is printed.
+The `migrate` service runs `alembic upgrade head`, sets the `app_runtime` password from `APP_RUNTIME_PASSWORD` and the `app_platform` password from `APP_PLATFORM_PASSWORD`, and checks that both roles are NOSUPERUSER and NOBYPASSRLS. It is safe to run again (also use it to rotate the runtime password). It stops with an error if `POSTGRES_PASSWORD` or `APP_RUNTIME_PASSWORD` is missing, or if any two passwords are the same. `APP_PLATFORM_PASSWORD` is optional: without it the `app_platform` login is disabled. No password is printed.
 
 `docker compose exec api alembic ...` no longer works, because the API container has no owner credentials. To see the current migration, run `docker compose --profile migrate run --rm migrate alembic current`.
 
-Both passwords are never stored in Git. Generate random, different values and keep them in `.env` (see `.env.example`).
+Passwords are never stored in Git. Generate random, different values and keep them in `.env` (see `.env.example`).
 
 ## Tenants API (temporary admin token)
 
 `POST /tenants` and `GET /tenants/{slug}` need the header `X-Admin-Token` to match `PLATFORM_ADMIN_TOKEN` in `.env`. If the token is not configured the endpoints return 503, and a wrong token returns 401. This is a stand-in until Keycloak.
+
+These endpoints connect as `app_platform`. If `APP_PLATFORM_PASSWORD` is missing or wrong they return 503, and the rest of the API keeps working. After setting or changing it:
+
+    docker compose build api
+    docker compose --profile migrate run --rm migrate
+    docker compose up -d api
 
 ## Login server (Keycloak, local development)
 

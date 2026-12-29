@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     app_runtime_user: str = "app_runtime"
     app_runtime_password: SecretStr | None = None
 
+    # Platform role: sirf admin endpoints (tenant banana, dhoondhna). Password na
+    # ho to wahi endpoints 503 dete hain, baaki API chalti rehti hai.
+    app_platform_user: str = "app_platform"
+    app_platform_password: SecretStr | None = None
+
     # Keycloak aane tak platform admin ka token. Na ho to admin endpoints band.
     platform_admin_token: SecretStr | None = None
 
@@ -72,5 +77,9 @@ class MigrationSettings(BaseSettings):
     # Runtime role ka naya password. Owner password se alag secret hona chahiye.
     app_runtime_user: str = "app_runtime"
     app_runtime_password: SecretStr | None = None
+
+    # Platform role ka password. Khaali ho to us role ka login band rehta hai.
+    app_platform_user: str = "app_platform"
+    app_platform_password: SecretStr | None = None
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
