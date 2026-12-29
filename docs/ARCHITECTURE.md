@@ -1,6 +1,6 @@
 # Architecture, trust boundaries and data flows
 
-This document describes the target system. Each part is marked **built** or **not built** as of migration 0010. Table details are in `DATABASE_DESIGN.md`.
+This document describes the target system. Each part is marked **built** or **not built** as of migration 0011. Table details are in `DATABASE_DESIGN.md`.
 
 ## Style
 
@@ -58,7 +58,7 @@ Open security items:
 
 - MFA is not checked by the API. Access tokens carried no usable MFA claim in tests, so this needs its own decision.
 - An issued token stays valid until it expires (300 seconds), even after logout or after the account is disabled in Keycloak. Tenant access can be cut at once by suspending the membership. `GET /auth/me` reads no database and still answers until expiry. There is no platform-wide disabled flag on `users`.
-- Denied requests are logged, not written to `audit_events`.
+- Authenticated 403 denials are stored in `security_events`. 401 failures are only logged. Nothing limits how many denials a logged-in user can cause until rate limiting exists.
 
 ## Data flows (none of these is built)
 

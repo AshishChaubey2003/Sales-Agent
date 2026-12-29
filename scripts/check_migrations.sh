@@ -39,12 +39,16 @@ expect "app_platform is NOSUPERUSER/NOBYPASSRLS" \
 expect "runtime cannot create tenants" \
   "$(q "select has_any_column_privilege('app_runtime','tenants','INSERT,UPDATE')")" "f"
 
-for t in tenants tenant_settings roles memberships role_permissions; do
+for t in tenants tenant_settings roles memberships role_permissions security_events; do
   expect "$t has forced RLS" \
     "$(q "select relrowsecurity::text||','||relforcerowsecurity::text from pg_class where relname='$t'")" \
     "true,true"
 done
 
+for role in app_runtime app_platform; do
+  expect "$role cannot read or change security_events" \
+    "$(q "select has_any_column_privilege('$role','security_events','SELECT,UPDATE') or has_table_privilege('$role','security_events','DELETE,TRUNCATE')")" "f"
+done
 expect "runtime cannot UPDATE audit_events" \
   "$(q "select has_table_privilege('app_runtime','audit_events','UPDATE')::text")" "false"
 expect "runtime cannot DELETE audit_events" \

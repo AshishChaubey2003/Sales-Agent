@@ -66,6 +66,10 @@ COLUMN_RIGHTS = {
     ),
     *(("app_platform", "tenants", c, "INSERT") for c in ("slug", "name")),
     *(("app_platform", "audit_events", c, "INSERT") for c in AUDIT_COLUMNS),
+    *(
+        ("app_runtime", "security_events", c, "INSERT")
+        for c in ("user_id", "target_tenant_id", "permission", "request_id")
+    ),
 }
 
 
@@ -164,6 +168,9 @@ def test_roles_are_restricted_and_not_members_of_other_roles(
         "SELECT * FROM roles",
         "SELECT * FROM audit_events",
         "DELETE FROM audit_events",
+        "SELECT * FROM security_events",
+        "INSERT INTO security_events (target_tenant_id, permission) "
+        "VALUES (gen_random_uuid(), 'x')",
         "SET ROLE app_runtime",
     ],
 )
