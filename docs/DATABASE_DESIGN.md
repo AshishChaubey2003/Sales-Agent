@@ -645,8 +645,9 @@ erDiagram
 | roles | unique (coalesce(tenant_id, zero uuid), name) | unique names for system and tenant roles |
 | tenant_domains | UNIQUE (domain) | a domain maps to exactly one tenant |
 | products | UNIQUE (tenant_id, sku) | no duplicate SKUs per tenant |
+| services | UNIQUE (tenant_id, name) | no duplicate service names per tenant (as built, 0015) |
 | product_prices | CHECK num_nonnulls(product_id, service_id) = 1; CHECK amount >= 0; EXCLUDE USING gist on (tenant_id, item, tstzrange(valid_from, valid_to)) | one item per row, no overlapping prices |
-| business_hours | CHECK day_of_week BETWEEN 0 AND 6; CHECK closes_at > opens_at unless is_closed | valid schedule |
+| business_hours | UNIQUE (tenant_id, day_of_week); CHECK day_of_week BETWEEN 0 AND 6; CHECK closes_at > opens_at unless is_closed | valid schedule, one row per weekday (as built, 0015) |
 | document_versions | UNIQUE (tenant_id, document_id, version_no); partial UNIQUE (tenant_id, document_id) WHERE status = 'active' | one active version per document |
 | document_chunks | UNIQUE (tenant_id, document_version_id, chunk_index) | stable chunk order |
 | chunk_embeddings | PK (chunk_id, embedding_model_id); CHECK dimension = 1024; FK (embedding_model_id, dimension) to embedding_models (id, dimension) | embeddings of different models or dimensions cannot be mixed |
@@ -906,7 +907,7 @@ Before any step runs, the guard works out the whole path. Revisions up to 0012 n
 
 A trigger runs with the rights of whoever changes the row. If `app_owner` stored a trigger and a superuser then wrote to that table, the trigger would run as superuser. Alembic writes to `alembic_version`, so a rollback as superuser would be enough.
 
-`app/database/fingerprint.py` lists, from the catalogs only and with `search_path = pg_catalog`, everything not owned by a superuser: relations, columns, defaults, constraints, indexes with expressions, triggers, rules and views, policies, functions, operators, casts, transforms, types, inheritance, grants, default privileges, schemas, languages, extensions and event triggers. A second list takes every owned object of any kind from `pg_shdepend`, so an object type nobody thought of still shows up. The result must equal `fingerprint_0012.txt` before Alembic does anything as superuser.
+`app/database/fingerprint.py` lists, from the catalogs only and with `search_path = pg_catalog`, everything not owned by a superuser: relations, columns, defaults, constraints, indexes with expressions, triggers, rules and views, policies, functions, operators, casts, transforms, types, inheritance, grants, default privileges, schemas, languages, extensions and event triggers. Since 0015 the operator, type and extension lists also skip superuser-owned entries, so an extension installed by `db-bootstrap` (`btree_gist`) does not change the fingerprint; `app_owner` has no CREATE on the database and cannot install extensions, so nothing it could plant is hidden by that. A second list takes every owned object of any kind from `pg_shdepend`, so an object type nobody thought of still shows up. The result must equal `fingerprint_0012.txt` before Alembic does anything as superuser.
 
 Not included: planner statistics settings on columns, which hold numbers and no code, and rows in tables. A PostgreSQL version that prints definitions differently makes the check fail, which blocks the rollback rather than allowing it.
 
@@ -932,3 +933,20 @@ Decisions (owner, 2026-12-29): hard minimum 365 days, `retention_audit_days` can
 - Downgrade revokes everything, drops the policy and restores the 0005 function body, so `alembic downgrade 0012` gives the 0012 fingerprint exactly.
 - Limit: roles are server-wide and 0012 checks that `app_maintenance` has no login and no rights anywhere. Once 0014 is applied in one database, 0012 cannot run on another database of the same server until the role is made NOLOGIN and its grants revoked. Tests park the role under another name while they build a second database.
 - Not built: retention for `security_events`, a scheduler, a copy of the purge record outside the database, partitioning.
+
+## 30. Business data as built (migration 0015, P3-1 PR A)
+
+Owner decisions (2026-12-29): overlap of prices is stopped by the database (`btree_gist` plus an exclusion constraint); the profile currency is required with no default; contact email and phone are plain text; business hours are one row per weekday; the four permissions ship in 0015; product variants are deferred; one item may have prices in several currencies.
+
+Tables: `business_profiles` (PK `tenant_id`, FK to `tenants` ON DELETE CASCADE), `products`, `services`, `product_prices`, `business_hours`. Every tenant-owned table has `UNIQUE (tenant_id, id)`, forced RLS and the `tenant_isolation` policy for all roles. Composite foreign keys `(tenant_id, product_id)` and `(tenant_id, service_id)` reference the parent's `(tenant_id, id)`, ON DELETE RESTRICT.
+
+- `business_profiles.timezone` must be in `pg_timezone_names` (trigger `business_profiles_timezone`, function `check_business_timezone()` owned by `app_owner`, error reported with constraint name `business_profiles_timezone_check`); `currency` and `product_prices.currency` match `^[A-Z]{3}$`.
+- `product_prices`: exactly one of `product_id`, `service_id`; `amount numeric(12,2) >= 0`; `price_type` list or discount; `valid_to IS NULL OR valid_to > valid_from`; `EXCLUDE USING gist (tenant_id, coalesce(product_id, service_id), price_type, tstzrange(valid_from, valid_to, '[)'))` named `product_prices_no_overlap`. A discount may overlap a list price; a second currency for the same item and period may not. Prices are history: `app_runtime` may update only `valid_to` and `updated_at`.
+- `business_hours`: `day_of_week` 0 (Monday) to 6; a closed day has no times, an open day has both and `closes_at > opens_at`; `UNIQUE (tenant_id, day_of_week)`.
+- Statuses: products and services `draft`, `active`, `archived`; product availability `in_stock`, `limited`, `out_of_stock`, `discontinued`; `stock_quantity >= 0`.
+- Indexes: `(tenant_id, status)` on products and services; `(tenant_id, product_id, valid_from)` and `(tenant_id, service_id, valid_from)` on prices; the unique and exclusion constraints.
+- Grants: `app_runtime` SELECT and INSERT on all five, UPDATE on listed columns only (never `id`, `tenant_id`, `created_at`; on prices only `valid_to`, `updated_at`). No DELETE or TRUNCATE for anyone but the owner. `app_platform` and `app_maintenance`: nothing.
+- Permissions: `business.read`, `catalog.manage`, `business_hours.manage`, `business_profile.manage`; owner and admin hold all four, agent holds `business.read`. The seed lifts FORCE on `roles` and `role_permissions` while it runs (rule 1 of section 27) and refuses a system role that already holds anything else.
+- `btree_gist` is created by `db-bootstrap` (`install_extensions`), never by a migration; 0015 checks `pg_extension` first and stops with "run db-bootstrap first". The fingerprint ignores superuser-owned extensions, operators and types (section 27).
+- Downgrade removes the four permissions and their role rows, drops the five tables (with their rows: backup first) and the trigger function, and gives exactly 0014, then 0012.
+- Not built yet: the APIs (PR B to D), the agent read model, FAQs, availability feeds, variants, holidays, retention for business data.

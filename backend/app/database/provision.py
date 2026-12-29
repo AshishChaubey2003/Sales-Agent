@@ -47,6 +47,8 @@ UNSAFE_ROLES = (
     "WHERE r.oid IN (m.member, m.roleid))) ORDER BY 1"
 )
 MAINTENANCE_ROLE = "app_maintenance"
+# Naam yahin ke constants hain; har naam ek migration ka pre-check bhi hai.
+EXTENSIONS = ("btree_gist",)
 END_SESSIONS = (
     "SELECT pg_catalog.pg_terminate_backend(pid) FROM pg_catalog.pg_stat_activity "
     "WHERE usename = 'app_owner'"
@@ -204,8 +206,19 @@ def provision(settings: BootstrapSettings) -> None:
             if needs_migrations(conn):
                 raise ProvisionError("tables do not belong to app_owner")
             set_passwords(conn, passwords)
+            install_extensions(conn)
     finally:
         engine.dispose()
+
+
+def install_extensions(connection: Connection) -> None:
+    """Migrations extensions nahi banatin (sirf superuser bana sakta hai).
+
+    btree_gist: product_prices ki exclusion constraint (0015) ko chahiye.
+    Extension superuser ki hoti hai, isliye fingerprint me nahi aati.
+    """
+    for name in EXTENSIONS:
+        connection.execute(text(f"CREATE EXTENSION IF NOT EXISTS {name}"))  # nosec B608
 
 
 def rollback_owner(settings: BootstrapSettings) -> None:

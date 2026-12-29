@@ -41,11 +41,16 @@ ALL = {
     "tenant_settings.update",
     "members.read",
     "members.manage",
+    # 0015 (P3-1)
+    "business.read",
+    "catalog.manage",
+    "business_hours.manage",
+    "business_profile.manage",
 }
 APPROVED = {
     "owner": ALL,
     "admin": ALL - {"members.manage"},
-    "agent": {"tenant.read", "leads.read"},
+    "agent": {"tenant.read", "leads.read", "business.read"},
 }
 
 # Har permission ka ek test route. `leads.delete` catalogue me hai hi nahi.

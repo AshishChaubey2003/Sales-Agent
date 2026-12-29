@@ -27,12 +27,21 @@ pg pg_restore -U app_user -d restore_check --exit-on-error /tmp/backup.dump
 expect "restored backup is identical, rows and rights" "$(diff <(dump "$DB") <(dump restore_check))" ""
 q postgres "drop database restore_check" >/dev/null
 
-before="$(dump "$DB" | grep '^INSERT' | sort | grep -v alembic_version)"
-# Baad ki migrations pehle wapas, app_owner ke saath.
+rows() { dump "$DB" | grep '^INSERT' | sort | grep -v alembic_version; }
+not_permissions() { grep -vE 'INSERT INTO public\.(permissions|role_permissions) '; }
+latest="$(rows)"
+# Baad ki migrations pehle wapas, app_owner ke saath. 0015 apni 4 permissions aur
+# unki 9 role rows (owner 4, admin 4, agent 1) hataati hai, aur kuch nahi.
 docker compose --profile migrate run --rm migrate alembic downgrade 0012
+at_0012="$(rows)"
+expect "going back to 0012 keeps every row outside the permission tables" \
+  "$(diff <(echo "$latest" | not_permissions) <(echo "$at_0012" | not_permissions))" ""
+expect "going back to 0012 removes exactly the 0015 permissions and role rows" \
+  "$(( $(echo "$latest" | grep -c 'INSERT INTO public\.permissions ') - $(echo "$at_0012" | grep -c 'INSERT INTO public\.permissions ') )):$(( $(echo "$latest" | grep -c 'INSERT INTO public\.role_permissions ') - $(echo "$at_0012" | grep -c 'INSERT INTO public\.role_permissions ') ))" \
+  "4:9"
 boot python -m app.database.provision --rollback-owner
 expect "after the rollback all tables belong to app_user" "$(owners)" "app_user"
-expect "rollback keeps every row" "$(dump "$DB" | grep '^INSERT' | sort | grep -v alembic_version)" "$before"
+expect "rollback keeps every row" "$(rows)" "$at_0012"
 expect "API works after the rollback" "$(api /health/db)$(api /tenants/none)" "200404"
 
 boot

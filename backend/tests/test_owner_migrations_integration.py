@@ -144,6 +144,27 @@ def test_empty_database_bootstrap_then_migrate(superuser: Engine) -> None:
         assert objects_with_another_owner(conn) == []
 
 
+def test_0015_needs_btree_gist_and_says_so(superuser: Engine) -> None:
+    """db-bootstrap extension banata hai; bina uske migration saaf message deti hai."""
+    provision(bootstrap_settings())
+    with superuser.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT extname FROM pg_extension WHERE extname = 'btree_gist'")
+            ).scalar_one()
+            == "btree_gist"
+        )
+    run_sql(superuser, "DROP EXTENSION btree_gist")
+    with pytest.raises(
+        DBAPIError, match="btree_gist is missing: run db-bootstrap first"
+    ):
+        migrate(owner_settings())
+    assert version(superuser) == "0012"  # ek transaction: kuch bhi nahi laga
+    provision(bootstrap_settings())  # extension wapas
+    assert migrate(owner_settings()) == []
+    assert version(superuser) == "0015"
+
+
 def test_every_later_migration_can_go_back_to_exactly_0012(superuser: Engine) -> None:
     """Warna 0012 ka rollback fingerprint par ruk jata."""
     provision(bootstrap_settings())

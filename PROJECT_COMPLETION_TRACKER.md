@@ -215,6 +215,25 @@ Merged as PR #55 (merge commit fff9538, feature commit 06bb3d8, 18 files) on 202
 | Migration 0013 on the owner's Windows machine | VERIFIED | approved by the owner; backup `before-0013.dump` taken first; terminal output on 2026-12-29: `alembic_version` is 0013, API healthy |
 | Marking a tenant as deleted | NOT STARTED | needs an offboarding design |
 
+## P3-1 PR A: business data schema (migration 0015)
+
+In review, not merged. Decisions approved by the owner on 2026-12-29 (see DATABASE_DESIGN.md section 30). PR A is the schema only; APIs come in PR B to D.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Five tables with `UNIQUE (tenant_id, id)`, forced RLS and `tenant_isolation` | IN PROGRESS | tests/test_business_schema_integration.py; lint "every table with tenant_id is isolated" |
+| Composite foreign keys stop cross-tenant prices | IN PROGRESS | integration test |
+| Exclusion constraint against overlapping prices (`btree_gist`) | IN PROGRESS | integration tests: overlap rejected, adjacent allowed, discount beside list allowed, second currency rejected |
+| Checks: currency, IANA timezone (trigger), amount scale, statuses, hours | IN PROGRESS | integration tests |
+| `app_runtime` grants exact; no DELETE/TRUNCATE; prices read-only except `valid_to` | IN PROGRESS | tests/test_platform_role_integration.py exact lists; integration tests |
+| `app_platform` and `app_maintenance` have nothing on business tables | IN PROGRESS | integration test |
+| Four permissions and owner/admin/agent mapping with refusal of extras | IN PROGRESS | tests/test_system_roles_integration.py; migration self-check |
+| `db-bootstrap` installs `btree_gist`; 0015 stops without it | IN PROGRESS | tests/test_owner_migrations_integration.py |
+| Fingerprint unchanged by the extension (superuser-owned entries skipped) | IN PROGRESS | `fingerprint_0012.txt` loses only the superuser `plpgsql` line; scripts/check_migrations.sh |
+| Up, down, up and exact 0012 after `downgrade 0012` | IN PROGRESS | scripts/check_migrations.sh |
+| On the owner's Windows machine (`db-bootstrap`, then 0015) | NOT STARTED | separate approval, backup first |
+| APIs, agent read model | NOT STARTED | PR B to D |
+
 ## P2-9: audited purge of old audit rows
 
 Merged as PR #59 (merge commit c14e744, feature commit cc1e0d1, 25 files) on 2026-12-29. GitHub CI, read through the GitHub API: all four jobs passed on cc1e0d1 (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52496995959) and on the merge commit (https://github.com/AshishChaubey2003/Sales-Agent/actions/runs/52497947375). Decisions approved by the owner on 2026-12-29: 365-day hard floor, `security_events` kept, orphan rows untouched, manual Compose job, record in PostgreSQL plus JSON logs. Migration 0014, no data change.

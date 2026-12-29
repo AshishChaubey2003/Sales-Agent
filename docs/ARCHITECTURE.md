@@ -64,6 +64,10 @@ Open security items:
 - `X-Admin-Token` is still in use. Removing it is a separate item and needs a Keycloak platform-admin login first.
 - Authenticated 403 denials are stored in `security_events`. 401 failures are only logged. After 20 denials in a minute a user gets 429 and no more rows are stored.
 
+## Business data (P3-1, decision: owner, 2026-12-29)
+
+Prices, stock and hours are structured data in PostgreSQL (DATABASE_DESIGN.md sections 4 and 30), queried with SQL and never retrieved through RAG. Migration 0015 adds the five tables with forced RLS, composite tenant-aware foreign keys and an exclusion constraint against overlapping prices; `app_runtime` can read, insert and update listed columns, never delete. The permissions `business.read`, `catalog.manage`, `business_hours.manage` and `business_profile.manage` exist; the endpoints and the read model for the sales brain follow in the next PRs. When the agent reads this data, it will do so through read-only query functions in the API process, under the tenant context, so a model answer can never widen what the tenant may see.
+
 ## Rate limiting (decision: owner, 2026-12-29)
 
 `app/cache/rate_limit.py` counts in Redis with one Lua script, so a count is atomic across workers. Limits are listed in the README.

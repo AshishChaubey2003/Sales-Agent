@@ -121,6 +121,10 @@ schema() {
 }
 acl() { q "select relname, relowner::regrole, relacl from pg_class where relnamespace = 'public'::regnamespace order by 1"; }
 
+# Extension db-bootstrap ka kaam hai, 0012 ka nahi (0015 ise maangti hai). Pehle
+# se laga do, taaki neeche ka farak sirf 0012 ka ho.
+q "create extension if not exists btree_gist" >/dev/null
+
 work="$(mktemp -d)"
 rows > "$work/rows.before"; schema > "$work/schema.before"; acl > "$work/acl.before"
 
@@ -205,6 +209,14 @@ if q "set app.audit_purge = on; delete from audit_events" >/dev/null 2>&1; then
   echo "FAIL: superuser deleted audit rows" >&2; exit 1
 fi
 echo "ok: 0014: the superuser still cannot delete audit rows"
+# 0015: har tenant table alag-thalag, aur business tables par app_runtime ko DELETE nahi.
+expect "0015: every table with tenant_id has forced RLS and a policy" \
+  "$(q "select count(*) from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relkind = 'r' and c.relnamespace = 'public'::regnamespace and a.attname = 'tenant_id' and not a.attisdropped and not (c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid))")" "0"
+expect "0015: app_runtime cannot delete or truncate business data" \
+  "$(q "select bool_or(has_table_privilege('app_runtime', t, 'DELETE,TRUNCATE')) from unnest(array['business_profiles','products','services','product_prices','business_hours']) t")" "f"
+expect "0015: system roles hold the approved business permissions" \
+  "$(q "select string_agg(r.name || ':' || p.code, ' ' order by r.name, p.code) from roles r join role_permissions rp on rp.role_id = r.id join permissions p on p.id = rp.permission_id where r.tenant_id is null and (p.code like 'business%' or p.code = 'catalog.manage')")" \
+  "admin:business.read admin:business_hours.manage admin:business_profile.manage admin:catalog.manage agent:business.read owner:business.read owner:business_hours.manage owner:business_profile.manage owner:catalog.manage"
 python -m alembic downgrade 0012
 expect "after going back the database code equals 0012" \
   "$(python -m app.database.fingerprint | diff - app/database/fingerprint_0012.txt)" ""

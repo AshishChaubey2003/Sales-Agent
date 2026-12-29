@@ -40,4 +40,5 @@ All notable changes to this project are recorded here.
 - `GET /tenants`, `PATCH /tenants/{slug}` and `PATCH /tenants/{tenant_id}/settings`
 - Rate limits in Redis for wrong admin and login tokens, user requests and denied requests; `GET /health/redis`; `TRUSTED_PROXY_IPS`
 - Migration 0014: `app_maintenance` may delete expired `audit_events` rows under the table trigger (365-day floor); `audit-purge` one-off service, `APP_MAINTENANCE_PASSWORD`
+- Migration 0015: business data tables (`business_profiles`, `products`, `services`, `product_prices`, `business_hours`) with forced RLS and four new permissions; `db-bootstrap` installs `btree_gist`; the fingerprint skips superuser-owned extensions, operators and types
 - `require_permission` authorization dependency and `GET /tenants/{tenant_id}/settings`
