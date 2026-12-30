@@ -49,7 +49,7 @@ pytestmark = pytest.mark.skipif(
 SLUGS = "('p5d-a', 'p5d-b')"
 CHAT = frozenset({"sales_brain.chat", "conversations.read", "business.read"})
 READER = frozenset({"conversations.read", "conversations.read_all"})
-SECRET = "my-very-private-sentence-4711"
+CUSTOMER_TEXT = "please call me back about the oak chair"
 WIPE = (
     "lead_events",
     "leads",
@@ -257,7 +257,7 @@ def test_non_owner_forbidden_but_reader_sees_decrypted_transcript(
 ) -> None:
     w, owner, t = make_world([plan(reply="hi back")]), actor(), tenants["a"]
     row = w.conversations.create(t, owner)
-    w.turns.send_message(t, owner, row.id, uuid4(), SECRET)
+    w.turns.send_message(t, owner, row.id, uuid4(), CUSTOMER_TEXT)
     other = actor()
     with pytest.raises(ConversationForbidden):
         w.conversations.get(t, other, row.id)
@@ -269,7 +269,7 @@ def test_non_owner_forbidden_but_reader_sees_decrypted_transcript(
     assert mine.redacted and [m.content for m in mine.messages] == [None, None]
     full = w.conversations.get(t, actor(READER), row.id, include_messages=True)
     assert not full.redacted
-    assert [m.content for m in full.messages] == [SECRET, "hi back"]
+    assert [m.content for m in full.messages] == [CUSTOMER_TEXT, "hi back"]
 
 
 # ---------------- B. turn lifecycle ----------------
@@ -285,7 +285,7 @@ def test_turn_happy_path_stores_encrypted_pair_and_releases_lease(
     )
     row = w.conversations.create(t, me)
     key = uuid4()
-    out = w.turns.send_message(t, me, row.id, key, f"  {SECRET}  ")
+    out = w.turns.send_message(t, me, row.id, key, f"  {CUSTOMER_TEXT}  ")
     assert (out.customer_seq, out.assistant_seq, out.replayed) == (1, 2, False)
     assert out.reply == "We have chairs." and out.stage == "discovery"
     state = conv_row(superuser, row.id)
@@ -298,14 +298,14 @@ def test_turn_happy_path_stores_encrypted_pair_and_releases_lease(
         c=row.id,
     )
     assert [b[0] for b in blobs] == ["customer", "assistant"] and blobs[1][2] == 1
-    assert all(SECRET.encode() not in bytes(b[1]) for b in blobs)
+    assert all(CUSTOMER_TEXT.encode() not in bytes(b[1]) for b in blobs)
     idem = sql(
         superuser, "SELECT status, attempt FROM idempotency_keys WHERE key = :k", k=key
     )
     assert tuple(idem[0]) == ("done", 1)
     # model ko customer ka (strip kiya) text hi mila, hamare system prompt ke saath
     sent = w.provider.requests[0].messages
-    assert sent[-1].role == "user" and sent[-1].content == SECRET
+    assert sent[-1].role == "user" and sent[-1].content == CUSTOMER_TEXT
 
 
 def test_input_validation(tenants: dict[str, UUID], make_world: Any) -> None:
@@ -697,14 +697,14 @@ def test_logs_and_audit_never_contain_message_text(
     caplog.set_level(logging.DEBUG)
     w, me, t = make_world([plan(reply="answer-9921")]), actor(), tenants["a"]
     row = w.conversations.create(t, me)
-    w.turns.send_message(t, me, row.id, uuid4(), SECRET)
+    w.turns.send_message(t, me, row.id, uuid4(), CUSTOMER_TEXT)
     w.conversations.get(t, actor(READER), row.id, include_messages=True)
     logged = "\n".join(r.getMessage() + str(r.__dict__) for r in caplog.records)
-    assert SECRET not in logged and "answer-9921" not in logged
+    assert CUSTOMER_TEXT not in logged and "answer-9921" not in logged
     audit = json.dumps(
         [list(map(str, r)) for r in sql(superuser, "SELECT * FROM audit_events")]
     )
-    assert SECRET not in audit and "answer-9921" not in audit
+    assert CUSTOMER_TEXT not in audit and "answer-9921" not in audit
 
 
 def test_runtime_role_cannot_rewrite_history(
