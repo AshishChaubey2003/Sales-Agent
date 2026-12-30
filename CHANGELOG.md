@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P4 R5-C: tool registry)
+- `app/brain/tools`: central `ToolRegistry` with a fixed catalog of eight approved tools (name, permission and kind cannot be changed or extended), pydantic argument models (`extra="forbid"`, never `tenant_id`/`conversation_id`/`user_id`), and typed `ToolResult`/`ToolErrorKind`
+- Order of checks per call: budget (4 calls per turn, invalid calls count too), known tool, stage (`record_consent`/`capture_lead` only in `lead_capture`), permission, arguments, run with timeout, output model and size check
+- READ tools run in their own short transaction with `set_tenant` and a statement timeout (forced RLS applies); EFFECT tools get no database and only add a de-duplicated pending `Effect` to `TurnState`; `run_round` enforces the 2-round limit
+- Logs carry tool name, outcome, error kind, duration and tenant id only; argument errors name fields, never values
+- No migration, no real tools yet (catalog queries, consent and lead handlers come in later R5 steps)
+
 ### Added (P4 R5-B: LLM provider abstraction)
 - `app/brain/llm`: `LlmProvider` protocol, a Groq provider (httpx, OpenAI-compatible, optional `json_schema` output) and a scripted `FakeProvider` for tests; no network in the test suite
 - Groq safety: key only in the `Authorization` header, host allow-list `https://api.groq.com`, no proxy env, no redirects, retries (jitter, `Retry-After` capped at 10 s) only for 429/5xx/timeout/network, typed `LlmError` kinds, logs carry no key, prompt or reply
