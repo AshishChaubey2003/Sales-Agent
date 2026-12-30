@@ -6,12 +6,13 @@ interface Props {
   messages: LocalMessage[];
   assistantTyping: boolean;
   disabled: boolean;
+  welcome?: string | undefined;
   onRetry(key: string): void;
 }
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
-export function MessageList({ messages, assistantTyping, disabled, onRetry }: Props) {
+export function MessageList({ messages, assistantTyping, disabled, welcome, onRetry }: Props) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
@@ -21,7 +22,7 @@ export function MessageList({ messages, assistantTyping, disabled, onRetry }: Pr
     <div className="messages" role="log" aria-live="polite" aria-label="Conversation" tabIndex={0}>
       {messages.length === 0 && (
         <p className="empty">
-          Hi! Ask about our products, prices or opening hours. You can type, or use the microphone.
+          {welcome ?? "Hi! Ask about our products, prices or opening hours. You can type, or use the microphone."}
         </p>
       )}
       {messages.map((m) => (

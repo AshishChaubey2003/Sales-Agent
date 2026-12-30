@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P8 PR 3: embeddable website widget)
+- `frontend/customer-chat/src/widget`: `widget.js` (single IIFE script) renders a floating launcher and chat panel inside a closed Shadow DOM, reusing the shared `ChatPanel`, API client and browser voice from PR 2
+- Snippet reads `data-tenant-id`, `data-tenant-key`, optional `data-api-base-url`, title, welcome, accent, position, voice, lang; all validated (https API only, text-only strings, allow-listed colours/positions); initialises once; never throws into the host page
+- Session starts only when the visitor first opens the chat; close keeps the conversation; mic and speech stop on close
+- `scripts/check-bundle.mjs`, CI builds the widget and fails on server secret names, Groq-key shape or localhost URLs in either bundle; example host page and demo server (`npm run demo`)
+- No backend, migration or schema change
+
 ### Added (P8 PR 2: customer chat application)
 - `frontend/customer-chat`: React + TypeScript + Vite chat for website visitors using only the existing `/public/v1` API (session, conversation, messages, history, handoff, close). No AI or authorization logic in the browser; visitor token kept in memory only
 - Browser voice: Web Speech recognition (mic only after a click, editable transcript, never auto-sent) and optional read-aloud (off by default, stop control); text chat works when voice is unsupported

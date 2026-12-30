@@ -1,0 +1,32 @@
+:host { all: initial; }
+.widget-root { position: fixed; bottom: 20px; z-index: 2147483000; display: flex; flex-direction: column;
+  gap: 12px; pointer-events: none; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.widget-root.pos-bottom-right { right: 20px; align-items: flex-end; }
+.widget-root.pos-bottom-left { left: 20px; align-items: flex-start; }
+.widget-root > * { pointer-events: auto; }
+.widget-launcher { width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer; font-size: 24px;
+  line-height: 1; background: var(--brand); color: var(--brand-ink); box-shadow: 0 4px 16px rgba(0,0,0,.28);
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; margin: 0; }
+.widget-launcher:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.widget-panel { width: 380px; max-width: calc(100vw - 40px); height: 600px; max-height: calc(100dvh - 110px);
+  border-radius: 14px; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 0 12px 40px rgba(0,0,0,.3); display: flex; flex-direction: column; }
+.widget-panel[hidden] { display: none; }
+.widget-panel .shell { flex: 1 1 auto; }
+.widget-panel .top { padding: 10px 12px; }
+.widget-panel .tools button.close { min-width: 36px; }
+@media (max-width: 520px) {
+  .widget-root { bottom: 12px; }
+  .widget-root.pos-bottom-right { right: 12px; } .widget-root.pos-bottom-left { left: 12px; }
+  .widget-panel { position: fixed; inset: 0; width: auto; max-width: none; height: 100dvh; max-height: none;
+    border-radius: 0; border: 0; }
+  .widget-root:has(.widget-panel:not([hidden])) .widget-launcher { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .widget-panel { animation: sa-pop .15s ease-out; }
+  @keyframes sa-pop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+.widget-panel:focus { outline: none; }
+.widget-panel .tools { gap: 6px; }
+.widget-panel .tools button { padding: 6px 10px; font-size: 14px; min-height: 36px; }
+.widget-panel .toggle { font-size: 14px; }
