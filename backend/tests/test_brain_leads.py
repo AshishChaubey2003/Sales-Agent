@@ -498,3 +498,27 @@ def test_llm_consent_labels_cannot_move_the_stage() -> None:
         _plan(other), ConsentContext(), can_capture=True, previous_stage=Stage.DISCOVERY
     )
     assert kept.state.stage is Stage.DISCOVERY and kept.state.intent is Intent.OTHER
+
+
+def test_contact_shared_flag_is_set_for_every_capture_branch() -> None:
+    capture = Effect(tool="capture_lead", args={})
+    for ctx, can in (
+        (ConsentContext(), True),  # consent nahi
+        (ConsentContext(has_grant=True), True),  # grant hai
+        (ConsentContext(has_lead=True), True),  # lead pehle se
+        (ConsentContext(), False),  # permission nahi
+    ):
+        state = _state(Stage.LEAD_CAPTURE, frozenset({"leads.capture"})).with_effect(
+            capture
+        )
+        out = consent_flow.after_planning(
+            _plan(state), ctx, can_capture=can, previous_stage=Stage.LEAD_CAPTURE
+        )
+        assert out.contact_shared is True
+    none = consent_flow.after_planning(
+        _plan(_state(Stage.LEAD_CAPTURE, frozenset({"leads.capture"}))),
+        ConsentContext(),
+        can_capture=True,
+        previous_stage=Stage.LEAD_CAPTURE,
+    )
+    assert none.contact_shared is False

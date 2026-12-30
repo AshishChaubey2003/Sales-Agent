@@ -111,6 +111,9 @@ def after_planning(
             update={"intent": Intent.OTHER, "stage": previous_stage}
         )
         planned = replace(planned, state=state)
+    shared = any(e.tool == CAPTURE_TOOL for e in state.effects)
+    if shared:
+        planned = replace(planned, contact_shared=True)
     if planned.handoff_reason or state.stage is not Stage.LEAD_CAPTURE:
         return planned
     if any(e.tool == HANDOFF_TOOL for e in state.effects):
@@ -138,4 +141,5 @@ def _replace(
         llm_calls=planned.llm_calls,
         tool_results=planned.tool_results,
         security_events=events,
+        contact_shared=planned.contact_shared,
     )

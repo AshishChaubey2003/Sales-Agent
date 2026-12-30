@@ -68,6 +68,9 @@ class PlanResult:
     tool_results: list[dict[str, Any]] = field(default_factory=list)
     # Tx C me audit hone wale safe event naam (lead.capture_denied); koi data nahi.
     security_events: tuple[str, ...] = ()
+    # LLM ne valid capture_lead maanga: is turn ke customer message me contact details
+    # the (history me iski jagah placeholder jaata hai). Text/PII yahan kabhi nahi.
+    contact_shared: bool = False
 
 
 def handoff_result(
