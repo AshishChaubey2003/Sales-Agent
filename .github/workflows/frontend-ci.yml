@@ -52,3 +52,36 @@ jobs:
             echo "server secret name found in the browser bundle"; exit 1
           fi
           npm run check:bundle
+
+  admin-dashboard:
+    name: Admin dashboard (lint, types, tests, build, audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend/admin-dashboard
+    steps:
+      - name: Check out
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Node version
+        run: node --version && npm --version
+      - name: Install (lockfile only)
+        run: npm ci --ignore-scripts
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit and component tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+      - name: No server secrets or dev URLs in the bundle
+        run: |
+          if grep -rEi "VISITOR_TOKEN_SECRET|GROQ_API_KEY|PLATFORM_ADMIN_TOKEN|APP_RUNTIME_PASSWORD|client_secret" dist; then
+            echo "server secret name found in the browser bundle"; exit 1
+          fi
+          npm run check:bundle

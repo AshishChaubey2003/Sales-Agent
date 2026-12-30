@@ -4,6 +4,14 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P9 PR 82: admin dashboard)
+- `frontend/admin-dashboard`: React + TypeScript + Vite dashboard for business staff. Keycloak sign-in (authorization code + PKCE, public client `sales-agent-admin`, tokens in memory only); every call goes to the existing tenant-scoped admin APIs with the user's bearer token, so RBAC and tenant isolation stay enforced by the server
+- Sections: Overview (live counts, derived 14-day trend, recent activity), Conversations (list, filter, transcript, handling status, handoff actions), Leads (masked list, confirm-then-reveal, audited), Human handoffs (pending / in progress / history), Widget settings (key, allowed origins, enable/disable, rotate with confirmation, install snippet builder), AI settings (default language), Team & account (retention settings, identity)
+- Knowledge base and team/role management are shown as "not available": the backend has no API for them, and nothing is simulated
+- Responsive (mobile drawer, stacked tables), WCAG-minded (landmarks, focus, labels; axe clean on all pages), no animation beyond a reduced-motion-safe spinner
+- CI job `admin-dashboard` (lint, types, tests, build, `npm audit`, bundle secret scan)
+- No backend, migration or schema change
+
 ### Added (P8 PR 3: embeddable website widget)
 - `frontend/customer-chat/src/widget`: `widget.js` (single IIFE script) renders a floating launcher and chat panel inside a closed Shadow DOM, reusing the shared `ChatPanel`, API client and browser voice from PR 2
 - Snippet reads `data-tenant-id`, `data-tenant-key`, optional `data-api-base-url`, title, welcome, accent, position, voice, lang; all validated (https API only, text-only strings, allow-listed colours/positions); initialises once; never throws into the host page
