@@ -329,6 +329,48 @@ def read_tool_specs() -> list[ToolSpec]:
     return specs
 
 
+def effect_tool_specs() -> list[ToolSpec]:
+    """`capture_lead` aur `request_human_handoff`.
+
+    `record_consent` jaan-boojh kar nahi: consent sirf deterministic matcher se banta
+    hai, LLM kabhi grant nahi maang sakta."""
+    from app.brain.effects import HandoffAck, HandoffArgs, handoff_handler
+    from app.brain.leads import CaptureAck, CaptureLeadArgs, capture_lead_handler
+
+    capture = CATALOG["capture_lead"]
+    handoff = CATALOG["request_human_handoff"]
+    return [
+        ToolSpec(
+            name="capture_lead",
+            description=(
+                "Save the customer's name and email or phone, only after they agreed "
+                "to be contacted. Returns no contact details."
+            ),
+            input_model=CaptureLeadArgs,
+            output_model=CaptureAck,
+            handler=capture_lead_handler,
+            permission=capture[0],
+            kind=capture[1],
+        ),
+        ToolSpec(
+            name="request_human_handoff",
+            description="Pass the conversation to a human colleague.",
+            input_model=HandoffArgs,
+            output_model=HandoffAck,
+            handler=handoff_handler,
+            permission=handoff[0],
+            kind=handoff[1],
+        ),
+    ]
+
+
 def build_read_registry(session_factory: SessionFactory) -> ToolRegistry:
-    """Registry me paanchon READ tools; EFFECT tools aage ke step me."""
+    """Registry me sirf paanchon READ tools."""
     return ToolRegistry(read_tool_specs(), session_factory=session_factory)
+
+
+def build_registry(session_factory: SessionFactory) -> ToolRegistry:
+    """READ tools + capture_lead + request_human_handoff (record_consent nahi)."""
+    return ToolRegistry(
+        [*read_tool_specs(), *effect_tool_specs()], session_factory=session_factory
+    )

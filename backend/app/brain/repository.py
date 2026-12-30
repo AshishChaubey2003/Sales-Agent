@@ -478,3 +478,213 @@ def insert_handoff(
             "rid": request_id,
         },
     )
+
+
+# ---- consent / leads (R5-E2) -------------------------------------------------
+@dataclass(frozen=True)
+class PromptRow:
+    """Sabse aakhri assistant message agar wo consent prompt thi."""
+
+    seq: int
+    version: str
+    ambiguous: int
+
+
+@dataclass(frozen=True)
+class GrantRow:
+    id: UUID
+    consent_text_version: str
+    consent_text_hash: str
+
+
+@dataclass(frozen=True)
+class LeadRow:
+    id: UUID
+    consent_record_id: UUID
+    status: str
+
+
+def fetch_consent_prompt(
+    session: Session, tenant_id: UUID, conversation_id: UUID, before_seq: int
+) -> PromptRow | None:
+    """`before_seq` se pehle ka aakhri assistant message, agar usne consent poocha."""
+    row = session.execute(
+        text(
+            "SELECT seq, meta FROM messages WHERE tenant_id = :t AND "
+            "conversation_id = :c AND role = 'assistant' AND seq < :s "
+            "ORDER BY seq DESC LIMIT 1"
+        ),
+        {"t": tenant_id, "c": conversation_id, "s": before_seq},
+    ).first()
+    meta = (row.meta or {}) if row else {}
+    version = meta.get("consent_prompt")
+    if row is None or not isinstance(version, str):
+        return None
+    if meta.get("consent_prompt_seq") != row.seq:  # apna hi seq: jhoota meta nahi
+        return None
+    return PromptRow(seq=row.seq, version=version, ambiguous=int(meta.get("ambig", 0)))
+
+
+def fetch_prompt_evidence(
+    session: Session,
+    tenant_id: UUID,
+    conversation_id: UUID,
+    prompt_seq: int,
+    evidence_seq: int,
+) -> bool:
+    """Prompt assistant ka consent prompt ho aur evidence customer ka, turant baad."""
+    if evidence_seq != prompt_seq + 1:
+        return False
+    rows = session.execute(
+        text(
+            "SELECT seq, role, meta FROM messages WHERE tenant_id = :t AND "
+            "conversation_id = :c AND seq IN (:p, :e)"
+        ),
+        {"t": tenant_id, "c": conversation_id, "p": prompt_seq, "e": evidence_seq},
+    ).all()
+    by_seq = {r.seq: r for r in rows}
+    prompt, evidence = by_seq.get(prompt_seq), by_seq.get(evidence_seq)
+    return bool(
+        prompt is not None
+        and evidence is not None
+        and prompt.role == "assistant"
+        and evidence.role == "customer"
+        and isinstance(prompt.meta, dict)
+        and prompt.meta.get("consent_prompt") is not None
+    )
+
+
+def fetch_live_grant(
+    session: Session, tenant_id: UUID, conversation_id: UUID
+) -> GrantRow | None:
+    """Is conversation ka aisa grant jise kisi ne revoke nahi kiya."""
+    row = session.execute(
+        text(
+            "SELECT g.id, g.consent_text_version, g.consent_text_hash "
+            "FROM consent_records g WHERE g.tenant_id = :t AND "
+            "g.conversation_id = :c AND g.action = 'granted' AND g.purpose = "
+            "'lead_capture' AND NOT EXISTS (SELECT 1 FROM consent_records r "
+            "WHERE r.tenant_id = g.tenant_id AND r.revokes_consent_record_id = g.id) "
+            "ORDER BY g.recorded_at DESC LIMIT 1"
+        ),
+        {"t": tenant_id, "c": conversation_id},
+    ).first()
+    return GrantRow(*row) if row else None
+
+
+def insert_consent(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    consent_id: UUID,
+    conversation_id: UUID,
+    channel: str,
+    version: str,
+    text_hash: str,
+    prompt_seq: int,
+    evidence_seq: int,
+    evidence_ciphertext: bytes,
+    evidence_key_id: str,
+    actor_user_id: UUID,
+) -> None:
+    session.execute(
+        text(
+            "INSERT INTO consent_records (id, tenant_id, conversation_id, purpose, "
+            "action, channel, consent_text_version, consent_text_hash, prompt_seq, "
+            "evidence_seq, evidence_ciphertext, evidence_key_id, actor_user_id) "
+            "VALUES (:id, :t, :c, 'lead_capture', 'granted', :ch, :v, :h, :p, :e, "
+            ":ct, :kid, :u)"
+        ),
+        {
+            "id": consent_id,
+            "t": tenant_id,
+            "c": conversation_id,
+            "ch": channel,
+            "v": version,
+            "h": text_hash,
+            "p": prompt_seq,
+            "e": evidence_seq,
+            "ct": evidence_ciphertext,
+            "kid": evidence_key_id,
+            "u": actor_user_id,
+        },
+    )
+
+
+def fetch_lead_by_conversation(
+    session: Session, tenant_id: UUID, conversation_id: UUID
+) -> LeadRow | None:
+    row = session.execute(
+        text(
+            "SELECT id, consent_record_id, status FROM leads "
+            "WHERE tenant_id = :t AND origin_conversation_id = :c"
+        ),
+        {"t": tenant_id, "c": conversation_id},
+    ).first()
+    return LeadRow(*row) if row else None
+
+
+def insert_lead(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    lead_id: UUID,
+    conversation_id: UUID,
+    consent_id: UUID,
+    name_ciphertext: bytes,
+    email_ciphertext: bytes | None,
+    phone_ciphertext: bytes | None,
+    email_blind_index: bytes | None,
+    phone_blind_index: bytes | None,
+    key_id: str,
+    blind_index_key_id: str,
+) -> bool:
+    """False = is conversation ya is grant ka lead pehle se hai (unique, DO NOTHING)."""
+    inserted = session.execute(
+        text(
+            "INSERT INTO leads (id, tenant_id, origin_conversation_id, "
+            "consent_record_id, name_ciphertext, email_ciphertext, phone_ciphertext, "
+            "email_blind_index, phone_blind_index, key_id, blind_index_key_id) "
+            "VALUES (:id, :t, :c, :cr, :n, :e, :p, :ei, :pi, :k, :bk) "
+            "ON CONFLICT DO NOTHING RETURNING id"
+        ),
+        {
+            "id": lead_id,
+            "t": tenant_id,
+            "c": conversation_id,
+            "cr": consent_id,
+            "n": name_ciphertext,
+            "e": email_ciphertext,
+            "p": phone_ciphertext,
+            "ei": email_blind_index,
+            "pi": phone_blind_index,
+            "k": key_id,
+            "bk": blind_index_key_id,
+        },
+    ).first()
+    return inserted is not None
+
+
+def insert_lead_event(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    lead_id: UUID,
+    event_type: str,
+    actor_user_id: UUID | None,
+    detail_json: str,
+) -> None:
+    session.execute(
+        text(
+            "INSERT INTO lead_events (tenant_id, lead_id, event_type, detail, "
+            "actor_type, actor_user_id) VALUES (:t, :l, :e, CAST(:d AS jsonb), "
+            "'system', :u)"
+        ),
+        {
+            "t": tenant_id,
+            "l": lead_id,
+            "e": event_type,
+            "d": detail_json,
+            "u": actor_user_id,
+        },
+    )
