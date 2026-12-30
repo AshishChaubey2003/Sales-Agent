@@ -22,7 +22,7 @@ from app.brain.llm import (
 )
 from app.config import Settings
 
-KEY = "gsk_test_synthetic_key_0123456789"
+KEY = "test-only-credential"  # not a real key
 MODEL = "test-model-x"
 REQUEST = LlmRequest(
     messages=(
