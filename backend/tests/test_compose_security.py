@@ -134,17 +134,36 @@ def test_no_proxy_is_trusted_by_default() -> None:
     assert "FORWARDED_ALLOW_IPS=\n" in dockerfile
 
 
-def test_maintenance_password_only_for_bootstrap_and_audit_purge() -> None:
+def test_maintenance_password_only_for_bootstrap_and_maintenance_jobs() -> None:
     services = load_services()
     holders = {
         name
         for name, service in services.items()
         if "APP_MAINTENANCE_PASSWORD" in service.get("environment", {})
     }
-    assert holders == {"db-bootstrap", "audit-purge"}
+    assert holders == {"db-bootstrap", "audit-purge", "maintenance-worker"}
     purge = services["audit-purge"]
     assert purge["profiles"] == ["maintenance"]
     passwords = {v for v in purge["environment"] if "PASSWORD" in v}
     assert passwords == {"APP_MAINTENANCE_PASSWORD"}
     # Default sirf ginti; delete ke liye --apply alag se likhna padta hai.
     assert purge["command"] == ["python", "-m", "app.database.purge_audit"]
+
+
+def test_maintenance_worker_is_opt_in_dry_run_and_has_no_network_surface() -> None:
+    worker = load_services()["maintenance-worker"]
+    assert worker["profiles"] == ["maintenance"]
+    # Default dry run: delete/anonymize ke liye --apply alag se likhna padta hai.
+    assert worker["command"] == [
+        "python",
+        "-m",
+        "app.database.maintenance_worker",
+        "loop",
+    ]
+    assert "ports" not in worker
+    assert worker["cap_drop"] == ["ALL"]
+    assert "no-new-privileges:true" in worker["security_opt"]
+    # Audit purge scheduler me opt-in hai (owner decision: pehle manual tha).
+    assert worker["environment"]["MAINTENANCE_AUDIT_PURGE_ENABLED"].endswith(":-false}")
+    passwords = {v for v in worker["environment"] if "PASSWORD" in v}
+    assert passwords == {"APP_MAINTENANCE_PASSWORD"}

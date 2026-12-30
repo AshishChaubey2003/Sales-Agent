@@ -151,6 +151,13 @@ class MaintenanceSettings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     app_maintenance_password: SecretStr | None = None
+    # Retention worker (python -m app.database.maintenance_worker). Sab bounded.
+    maintenance_interval_seconds: int = Field(default=3600, ge=60, le=86400)
+    maintenance_batch_size: int = Field(default=1000, ge=1, le=10000)
+    maintenance_max_per_tenant: int = Field(default=5000, ge=1, le=1000000)
+    # Audit purge pehle manual tha (owner decision); scheduler me opt-in, default off.
+    maintenance_audit_purge_enabled: bool = False
+    maintenance_status_file: str = "/tmp/maintenance-status.json"  # noqa: S108  # nosec B108
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
 

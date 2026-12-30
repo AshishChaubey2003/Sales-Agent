@@ -120,6 +120,42 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Retention worker (R6): idempotency keys, conversation content, leads. Bina --apply
+  # sirf ginti (dry run), jaise audit-purge. Asli kaam ke liye command ke aakhir me
+  # --apply likho. Koi port nahi, koi HTTP nahi; sirf app_maintenance role.
+  # Ek cycle: docker compose --profile maintenance run --rm maintenance-worker python -m app.database.maintenance_worker once
+  maintenance-worker:
+    profiles: ["maintenance"]
+    image: voice-sales-agent-api:dev
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 60s
+    command: ["python", "-m", "app.database.maintenance_worker", "loop"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      APP_MAINTENANCE_PASSWORD: ${APP_MAINTENANCE_PASSWORD:-}
+      MAINTENANCE_INTERVAL_SECONDS: ${MAINTENANCE_INTERVAL_SECONDS:-3600}
+      MAINTENANCE_BATCH_SIZE: ${MAINTENANCE_BATCH_SIZE:-1000}
+      MAINTENANCE_MAX_PER_TENANT: ${MAINTENANCE_MAX_PER_TENANT:-5000}
+      MAINTENANCE_AUDIT_PURGE_ENABLED: ${MAINTENANCE_AUDIT_PURGE_ENABLED:-false}
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.database.maintenance_worker", "health"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 2m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
