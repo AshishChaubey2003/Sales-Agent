@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Acme Furniture (example host website)</title>
+  <style>
+    /* Deliberately hostile host CSS, to show the widget is isolated from it. */
+    * { box-sizing: content-box !important; }
+    html { font-size: 22px; }
+    body { margin: 0; font-family: Georgia, serif; background: #faf7f2; color: #3b2f2f; line-height: 1.7; }
+    button { all: unset; background: #c00; color: #0f0; padding: 30px; font-size: 40px; cursor: pointer; }
+    textarea, input { background: #ff0; border: 8px dashed red; font-size: 5px; }
+    h2 { color: hotpink; text-transform: uppercase; letter-spacing: 8px; }
+    header, main, footer { max-width: 760px; margin: 0 auto; padding: 24px; }
+    .demo-note { background: #fff3d6; border: 1px solid #e0b84a; padding: 12px 16px; font: 15px/1.5 system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <header><h1>Acme Furniture</h1><p>Handmade oak tables and chairs since 1987.</p></header>
+  <main>
+    <p class="demo-note" id="demo-note">
+      <strong>Example host website.</strong> This page is a test fixture. It has no AI of its own: the chat
+      widget talks to <em>{{BACKEND_LABEL}}</em>. Replies shown in the chat come from that server, not from this page.
+      The host CSS above is intentionally aggressive (huge buttons, tiny yellow inputs) to prove the widget is not affected.
+    </p>
+    <h2>Our tables</h2>
+    <p>Browse the range, then use the chat button in the corner to ask about prices and delivery.</p>
+    <button type="button" id="host-button">Host page button</button>
+    <p><label>Host page input <input id="host-input" value="host input" /></label></p>
+    <p id="host-status">Host page is working.</p>
+  </main>
+  <footer>© Acme Furniture (fictional)</footer>
+
+  <!-- Installation snippet. widget.js is loaded asynchronously and never blocks this page. -->
+  <script
+    src="/widget.js"
+    data-tenant-id="{{TENANT_ID}}"
+    data-tenant-key="{{TENANT_KEY}}"
+    data-api-base-url="{{API_BASE_URL}}"
+    data-title="Acme Sales"
+    data-welcome="Hi! Ask about our tables, prices or delivery. You can type or use the microphone."
+    data-accent="#2f5bd8"
+    data-position="bottom-right"
+    data-voice="true"
+    async
+    onerror="document.getElementById('host-status').textContent='Chat widget could not be loaded; the page still works.'"
+  ></script>
+</body>
+</html>

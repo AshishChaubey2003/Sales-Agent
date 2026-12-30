@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   customer-chat:
-    name: Customer chat (lint, types, tests, build, audit)
+    name: Customer chat and widget (lint, types, tests, build, audit)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -44,8 +44,11 @@ jobs:
         run: npm run build
       - name: Dependency audit
         run: npm audit --audit-level=high
-      - name: No server secrets in the bundle
+      - name: Widget bundle exists
+        run: test -s dist-widget/widget.js && ls -l dist-widget
+      - name: No server secrets or dev URLs in either bundle
         run: |
-          if grep -rEi "VISITOR_TOKEN_SECRET|GROQ_API_KEY|PLATFORM_ADMIN_TOKEN|APP_RUNTIME_PASSWORD" dist; then
+          if grep -rEi "VISITOR_TOKEN_SECRET|GROQ_API_KEY|PLATFORM_ADMIN_TOKEN|APP_RUNTIME_PASSWORD" dist dist-widget; then
             echo "server secret name found in the browser bundle"; exit 1
           fi
+          npm run check:bundle

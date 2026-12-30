@@ -9,10 +9,12 @@ interface Props {
   sending: boolean;
   disabled: boolean;
   voice: SpeechInput;
+  /** false: text-only (voice disabled by the site owner), mic and notes hidden. */
+  voiceEnabled?: boolean;
   onMic(): void;
 }
 
-export function Composer({ draft, onDraft, onSend, sending, disabled, voice, onMic }: Props) {
+export function Composer({ draft, onDraft, onSend, sending, disabled, voice, voiceEnabled = true, onMic }: Props) {
   const helpId = useId();
   const active = voice.state === "listening" || voice.state === "requesting";
   const status = describeVoice(voice.state, voice.heardNothing);
@@ -25,9 +27,11 @@ export function Composer({ draft, onDraft, onSend, sending, disabled, voice, onM
         if (canSend) onSend();
       }}
     >
-      <p id={helpId} className={`voice-status ${voice.state}`} role="status" aria-live="polite">
-        {status}
-      </p>
+      {voiceEnabled && (
+        <p id={helpId} className={`voice-status ${voice.state}`} role="status" aria-live="polite">
+          {status}
+        </p>
+      )}
       <div className="controls">
         <label htmlFor="draft" className="sr-only">
           Your message
@@ -47,6 +51,7 @@ export function Composer({ draft, onDraft, onSend, sending, disabled, voice, onM
             }
           }}
         />
+        {voiceEnabled && (
         <button
           type="button"
           className={`mic ${active ? "on" : ""}`}
@@ -59,14 +64,17 @@ export function Composer({ draft, onDraft, onSend, sending, disabled, voice, onM
         >
           {active ? "■" : "🎤"}
         </button>
+        )}
         <button type="submit" className="send" disabled={!canSend}>
           {sending ? "Sending…" : "Send"}
         </button>
       </div>
-      <p className="hint">
-        Voice input uses your browser&apos;s speech service. Support varies (Chrome and Edge work best) and
-        audio may be processed by your browser vendor. Check the text before you send it.
-      </p>
+      {voiceEnabled && (
+        <p className="hint">
+          Voice input uses your browser&apos;s speech service. Support varies (Chrome and Edge work best) and
+          audio may be processed by your browser vendor. Check the text before you send it.
+        </p>
+      )}
     </form>
   );
 }
