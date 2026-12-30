@@ -5,6 +5,7 @@ effects aur LLM meta aage ke steps me jud-ege. Decrypted text yahan nahi rakha j
 """
 
 from enum import StrEnum
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -32,6 +33,15 @@ class Facts(BaseModel):
     contact_offered: bool = False
 
 
+class Effect(BaseModel):
+    """Ek sochi hui kaarwai (consent/lead/handoff). Turn ke aakhir me hi lagu hogi."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tool: str
+    args: dict[str, Any]
+
+
 class BudgetExhausted(Exception):
     """Tool call ya round ki hadd (S-12) paar."""
 
@@ -50,6 +60,13 @@ class TurnState(BaseModel):
     objection_count: int = Field(default=0, ge=0)
     tool_calls_used: int = Field(default=0, ge=0)
     rounds_used: int = Field(default=0, ge=0)
+    effects: tuple[Effect, ...] = ()
+
+    def with_effect(self, effect: Effect) -> "TurnState":
+        """Effect jodo; wahi tool + wahi args dobara aaye to dobara nahi jodta."""
+        if effect in self.effects:
+            return self
+        return self.model_copy(update={"effects": (*self.effects, effect)})
 
     def with_intent(self, intent: Intent) -> "TurnState":
         """Intent set karo aur table ke hisaab se agle stage par jao."""
