@@ -4,3 +4,5 @@
 
 # R5-B: synthetic test credential in the first commit (fixed in the next commit); not a real key.
 669ee0ecc2eb1131504c798deac18f3624ab60b1:backend/tests/test_brain_llm.py:generic-api-key:25
+# R5-D: made-up test sentence in a constant named SECRET (first commit; renamed in the next). Not a real secret.
+18d5b7b7488d52b2ad3486a851bc0bc2049cc723:backend/tests/test_brain_lifecycle_integration.py:generic-api-key:52
