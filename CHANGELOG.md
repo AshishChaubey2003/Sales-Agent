@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P8 PR 1: website-widget visitor access and admin console APIs)
+- Migration `0017_widget_keys`: one row per tenant (public key, allowed origins, enabled), forced RLS; `app_runtime` gets SELECT/INSERT and column-limited UPDATE only
+- `POST /public/v1/sessions` (tenant id + public key + allow-listed `Origin`) returns a short-lived HMAC-signed visitor token (`VISITOR_TOKEN_SECRET`, no new library). The token holds only tenant id, visitor id and expiry; the server grants `sales_brain.chat` + `leads.capture` and nothing else. Every refusal is the same generic 403; per-IP, per-visitor and per-tenant rate limits
+- `/public/v1/conversations` create, get (own history), messages, handoff, close; a visitor sees only conversations it created (other visitor gets 404). CORS applies to `/public/v1` only (bearer token, no cookies)
+- Admin console (Keycloak + existing permissions, tenant-scoped, audited): conversation detail, masked lead list, audited lead reveal, handoff list/acknowledge/resolve, usage counts, widget key get/rotate/origins/enable
+- No Groq key, no platform admin token and no frontend code is involved; no change to existing migrations, encryption or AAD
+
 ### Added (P4 R5-E3: internal Sales Brain conversation API)
 - `app/auth/actor.py` `load_actor`: permissions of the authenticated user in the path tenant, read from the existing memberships/roles/permissions tables on the RLS session on every request (no token, body or LLM input is trusted); no active membership means 403
 - `app/brain/runtime.py` + FastAPI lifespan: keys, Groq provider, tool registry and services are built at startup, never at import; missing `DATA_KEYS_FILE` / `GROQ_API_KEY` / `GROQ_MODEL` leaves the brain unconfigured (stable 503 `brain_not_configured`, rest of the API keeps working); no FakeProvider in production; no LLM or DB call at startup; closed on shutdown

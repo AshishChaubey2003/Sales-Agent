@@ -166,6 +166,55 @@ class ConversationService:
             self._audit(session, tenant_id, actor, "conversation.close", row.id, {})
         return closed
 
+    def history_for_owner(
+        self,
+        tenant_id: UUID,
+        actor: Actor,
+        conversation_id: UUID,
+        *,
+        limit: int = MESSAGE_PAGE,
+    ) -> ConversationView:
+        """Visitor ke liye: sirf apni conversation, customer/assistant text, bina audit.
+
+        `read_all` se alag: yahan ownership hamesha dekhi jati hai, koi bypass nahi.
+        """
+        require_permission(actor, PERM_CHAT)
+        with tenant_tx(self._factory, tenant_id) as session:
+            row = repo.fetch_conversation(session, tenant_id, conversation_id)
+            if row is None:
+                raise ConversationNotFound("conversation not found")
+            if row.created_by_user_id != actor.user_id:
+                raise ConversationNotFound("conversation not found")
+            messages = self._messages(
+                session, tenant_id, row, True, None, min(limit, MESSAGE_PAGE)
+            )
+        return ConversationView(conversation=row, messages=messages, redacted=False)
+
+    def request_handoff(
+        self, tenant_id: UUID, actor: Actor, conversation_id: UUID
+    ) -> repo.ConversationRow:
+        """Customer manga insaan se baat: conversation `handed_off` + handoff event."""
+        require_permission(actor, PERM_CHAT)
+        with tenant_tx(self._factory, tenant_id) as session:
+            row = repo.fetch_conversation(session, tenant_id, conversation_id)
+            if row is None or row.created_by_user_id != actor.user_id:
+                raise ConversationNotFound("conversation not found")
+            require_status_open(row)
+            moved = repo.hand_off_conversation(session, tenant_id, conversation_id)
+            if moved is None:  # active hai par turn chal raha hai
+                left = repo.lease_seconds_left(session, tenant_id, conversation_id)
+                raise TurnInProgress("a turn is running", retry_after=left)
+            repo.insert_handoff(
+                session,
+                tenant_id=tenant_id,
+                conversation_id=conversation_id,
+                reason="customer_request",
+                message_seq=row.last_seq or None,
+                request_id=get_request_id(),
+            )
+            self._audit(session, tenant_id, actor, "conversation.handoff", row.id, {})
+        return moved
+
     def _messages(
         self,
         session: Session,

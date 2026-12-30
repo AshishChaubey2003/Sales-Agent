@@ -97,6 +97,7 @@ TABLE_RIGHTS = {
             "leads",
             "lead_events",
             "handoff_events",
+            "widget_keys",
         )
         for right in ("SELECT", "INSERT")
     ),
@@ -177,6 +178,10 @@ COLUMN_RIGHTS = {
             "blind_index_key_id",
             "anonymized_at",
         )
+    ),
+    *(
+        ("app_runtime", "widget_keys", c, "UPDATE")
+        for c in ("public_key", "allowed_origins", "enabled", "updated_at")
     ),
     *(
         ("app_runtime", "handoff_events", c, "UPDATE")

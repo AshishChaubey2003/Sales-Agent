@@ -711,3 +711,80 @@ def insert_lead_event(
             "u": actor_user_id,
         },
     )
+
+
+# ---- handoff by customer request, widget keys (P8) --------------------------------
+def hand_off_conversation(
+    session: Session, tenant_id: UUID, conversation_id: UUID
+) -> ConversationRow | None:
+    """Active aur bina chalte turn ke conversation ko `handed_off` karta hai."""
+    row = session.execute(
+        text(
+            "UPDATE conversations SET status = 'handed_off', stage = 'human_handoff', "
+            "ended_at = now(), last_activity_at = now(), updated_at = now(), "
+            "turn_lease_id = NULL, turn_lease_until = NULL "
+            "WHERE tenant_id = :t AND id = :c AND status = 'active' "
+            "AND (turn_lease_id IS NULL OR turn_lease_until < now()) "
+            f"RETURNING {_CONVERSATION_COLUMNS}"  # nosec B608  # noqa: S608
+        ),
+        {"t": tenant_id, "c": conversation_id},
+    ).one_or_none()
+    return _conversation(row) if row else None
+
+
+@dataclass(frozen=True)
+class WidgetKeyRow:
+    public_key: str
+    allowed_origins: list[str]
+    enabled: bool
+
+
+def fetch_widget_key(session: Session, tenant_id: UUID) -> WidgetKeyRow | None:
+    """Tenant ki widget key. Sirf active tenant ki; tenant context set hona chahiye."""
+    row = session.execute(
+        text(
+            "SELECT w.public_key, w.allowed_origins, w.enabled FROM widget_keys w "
+            "JOIN tenants t ON t.id = w.tenant_id AND t.status = 'active' "
+            "WHERE w.tenant_id = :t"
+        ),
+        {"t": tenant_id},
+    ).first()
+    if row is None:
+        return None
+    return WidgetKeyRow(row[0], list(row[1]), bool(row[2]))
+
+
+def upsert_widget_key(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    public_key: str | None,
+    allowed_origins: list[str] | None,
+    enabled: bool | None,
+) -> WidgetKeyRow | None:
+    """Pehli baar `public_key` zaroori; baad me sirf jo diya wahi badalta hai."""
+    existing = session.execute(
+        text("SELECT 1 FROM widget_keys WHERE tenant_id = :t FOR UPDATE"),
+        {"t": tenant_id},
+    ).first()
+    if existing is None:
+        if public_key is None:
+            return None
+        session.execute(
+            text(
+                "INSERT INTO widget_keys (tenant_id, public_key, allowed_origins, "
+                "enabled) VALUES (:t, :k, :o, COALESCE(:e, true))"
+            ),
+            {"t": tenant_id, "k": public_key, "o": allowed_origins or [], "e": enabled},
+        )
+    else:
+        session.execute(
+            text(
+                "UPDATE widget_keys SET public_key = COALESCE(:k, public_key), "
+                "allowed_origins = COALESCE(:o, allowed_origins), "
+                "enabled = COALESCE(:e, enabled), updated_at = now() "
+                "WHERE tenant_id = :t"
+            ),
+            {"t": tenant_id, "k": public_key, "o": allowed_origins, "e": enabled},
+        )
+    return fetch_widget_key(session, tenant_id)

@@ -251,3 +251,54 @@ def send_message(
         stage=outcome.stage,
         replayed=outcome.replayed,
     )
+
+
+class StaffMessage(BaseModel):
+    seq: int
+    role: str
+    content: str | None
+    intent: str | None
+    stage: str | None
+
+
+class ConversationDetailOut(BaseModel):
+    conversation: ConversationOut
+    messages: list[StaffMessage]
+    redacted: bool
+
+
+@router.get("/{conversation_id}")
+def get_conversation_detail(
+    conversation_id: UUID,
+    access: ReadAccess,
+    session: SessionDep,
+    runtime: RuntimeDep,
+    before_seq: Annotated[int | None, Query(ge=1)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> ConversationDetailOut:
+    """Staff: `read_all` ko poora transcript (audit hota hai), baaki ko sirf apni
+    conversation ka redacted view (`content` None)."""
+    actor = resolve_actor(session, access)
+    with brain_errors():
+        view = runtime.conversations.get(
+            access.tenant_id,
+            actor,
+            conversation_id,
+            include_messages=True,
+            before_seq=before_seq,
+            limit=limit,
+        )
+    return ConversationDetailOut(
+        conversation=to_out(view.conversation, actor),
+        messages=[
+            StaffMessage(
+                seq=m.seq,
+                role=m.role,
+                content=m.content,
+                intent=m.intent,
+                stage=m.stage,
+            )
+            for m in view.messages
+        ],
+        redacted=view.redacted,
+    )

@@ -162,7 +162,7 @@ def test_0015_needs_btree_gist_and_says_so(superuser: Engine) -> None:
     assert version(superuser) == "0012"  # ek transaction: kuch bhi nahi laga
     provision(bootstrap_settings())  # extension wapas
     assert migrate(owner_settings()) == []
-    assert version(superuser) == "0016"  # migrate head tak jati hai
+    assert version(superuser) == "0017"  # migrate head tak jati hai
 
 
 def test_every_later_migration_can_go_back_to_exactly_0012(superuser: Engine) -> None:
@@ -571,7 +571,7 @@ def tables_exist(engine: Engine, *names: str) -> bool:
 def test_migrate_default_target_is_head(superuser: Engine) -> None:
     provision(bootstrap_settings())
     assert migrate(owner_settings()) == []
-    assert version(superuser) == "0016"
+    assert version(superuser) == "0017"
 
 
 def test_migrate_target_stops_at_0015_then_continues(superuser: Engine) -> None:
@@ -581,7 +581,7 @@ def test_migrate_target_stops_at_0015_then_continues(superuser: Engine) -> None:
     assert tables_exist(superuser, "products", "business_hours")
     assert not tables_exist(superuser, "conversations")  # 0016 abhi nahi chali
     assert migrate(owner_settings()) == []  # bina target ke head tak
-    assert version(superuser) == "0016"
+    assert version(superuser) == "0017"
     assert tables_exist(superuser, "conversations", "leads")
 
 
@@ -598,7 +598,7 @@ def test_migrate_target_never_goes_backwards(superuser: Engine) -> None:
     provision(bootstrap_settings())
     migrate(owner_settings())
     assert migrate(owner_settings(), "0015") == []
-    assert version(superuser) == "0016"
+    assert version(superuser) == "0017"
     assert tables_exist(superuser, "conversations")
 
 
@@ -632,7 +632,7 @@ def test_migrate_target_passes_through_the_command_line(
     assert "migration failed" in capsys.readouterr().err
     assert version(superuser) == "0015"
     assert migrate_module.main([]) == 0  # default: head
-    assert version(superuser) == "0016"
+    assert version(superuser) == "0017"
 
 
 def test_migrate_with_a_wrong_password_shows_no_details(
