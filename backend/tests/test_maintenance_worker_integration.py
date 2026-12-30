@@ -444,3 +444,128 @@ def test_there_is_no_http_surface_for_maintenance() -> None:
 
     paths = [getattr(r, "path", "") for r in app.routes]
     assert not [p for p in paths if "maint" in p or "purge" in p or "retention" in p]
+
+
+# --- R6 hardening: runtime behaviour (dry-run default, --apply, SIGTERM, locks) ---
+
+
+def seed_old(superuser: Engine, tenant: UUID) -> UUID:
+    with superuser.begin() as conn:
+        return conversation(conn, tenant, 300)
+
+
+def conversation_purged(superuser: Engine, conv: UUID) -> bool:
+    with superuser.connect() as conn:
+        return bool(
+            conn.execute(
+                text("SELECT status = 'purged' FROM conversations WHERE id = :i"),
+                {"i": conv},
+            ).scalar_one()
+        )
+
+
+def advisory_locks(superuser: Engine) -> int:
+    with superuser.connect() as conn:
+        return int(
+            conn.execute(
+                text(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' "
+                    "AND classid = :ns"
+                ),
+                {"ns": mw.LOCK_NAMESPACE},
+            ).scalar_one()
+        )
+
+
+def test_cli_without_apply_is_a_dry_run_and_apply_is_required(
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    a, _ = tenants
+    old = seed_old(superuser, a)
+    monkeypatch.setenv("MAINTENANCE_STATUS_FILE", str(tmp_path / "s.json"))
+    assert mw.main(["once"]) == 0
+    assert not conversation_purged(superuser, old)
+    assert audit(superuser, a, "conversations.purge") == []
+    assert advisory_locks(superuser) == 0
+    assert mw.main(["once", "--apply"]) == 0
+    assert conversation_purged(superuser, old)
+    assert advisory_locks(superuser) == 0
+
+
+def test_apply_flag_defaults_to_false_for_once_and_loop() -> None:
+    import argparse
+
+    from app.database import maintenance_worker
+
+    parser_calls: list[argparse.Namespace] = []
+    real = argparse.ArgumentParser.parse_args
+
+    def spy(self: argparse.ArgumentParser, args: Any = None, ns: Any = None) -> Any:
+        parsed = real(self, args, ns)
+        parser_calls.append(parsed)
+        return parsed
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(argparse.ArgumentParser, "parse_args", spy)
+        mp.setattr(maintenance_worker, "run_forever", lambda *a, **k: None)
+        mp.setattr(maintenance_worker, "run_cycle", lambda *a, **k: {})
+        assert maintenance_worker.main(["loop"]) == 0
+        assert maintenance_worker.main(["once"]) == 0
+    assert [c.apply for c in parser_calls] == [False, False]
+
+
+def test_loop_subprocess_runs_a_cycle_exits_cleanly_on_sigterm_and_releases_locks(
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    import signal
+    import subprocess
+    import sys
+
+    a, _ = tenants
+    old = seed_old(superuser, a)
+    status_file = tmp_path / "status.json"
+    env = {
+        **os.environ,
+        "MAINTENANCE_STATUS_FILE": str(status_file),
+        "MAINTENANCE_INTERVAL_SECONDS": "3600",
+    }
+    proc = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-m", "app.database.maintenance_worker", "loop"],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            if status_file.exists() and json.loads(
+                status_file.read_text(encoding="utf-8")
+            ).get("last_cycle_at"):
+                break
+            time.sleep(0.2)
+        else:
+            pytest.fail("worker never finished a cycle")
+        health = subprocess.run(  # noqa: S603
+            [sys.executable, "-m", "app.database.maintenance_worker", "health"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert health.returncode == 0, health.stdout
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=30) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    assert not conversation_purged(superuser, old)  # `loop` bina --apply = dry run
+    assert advisory_locks(superuser) == 0
+    assert audit(superuser, a, "conversations.purge") == []

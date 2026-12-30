@@ -10,10 +10,15 @@ messages, conversation_summaries aur handoff_events hat jate hain aur conversati
 ek `purged` stub ban jati hai (leads aur consent usse jude hain, isliye row rehti hai).
 
 Ek conversation = ek transaction: conversation row `FOR UPDATE SKIP LOCKED` se
-lock, cutoff dobara check, phir child rows delete, phir stub update. Chalta hua turn
-(jo isi row ko lock karta hai) skip hota hai. app_maintenance turn_lease_* columns
-padh nahi sakta; unka kaam last_activity_at karta hai, jo lease lete hi `now()` ho
-jata hai, isliye cutoff (>= 1 din) ke bahar kisi live turn ki row aati hi nahi.
+lock, cutoff dobara check, child rows delete, stub update aur audit row.
+
+Turn se bachav: turn ka lease koi pakda hua lock nahi, ek committed column hai
+(`claim_lease`). Par wahi UPDATE `last_activity_at = now()` bhi likhta hai, aur purge
+ka cutoff kam se kam 1 din purana hai (retention CHECK > 0 din, lease 120 s), isliye
+lease wali conversation candidate hi nahi banti. Candidate chunne ke baad turn aa
+jaye to row lock ke neeche cutoff dobara check hota hai (skip). Purge row lock pakde
+ho aur turn aaye to `claim_lease` ka UPDATE ruk kar `status = 'active'` dobara dekhta
+hai aur 0 rows paata hai (409). app_maintenance turn_lease_* padh nahi sakta.
 Beech me crash ho to transaction wapas, conversation phir qualify karegi: idempotent.
 Asli rok database ka trigger door hai (0016); ye script use sirf kholti hai.
 """
@@ -37,8 +42,9 @@ from app.database.retention import (
     Params,
     RetentionError,
     TenantResult,
+    audit_unit,
     log_job,
-    record_run,
+    record_failure,
     run_job,
     start_transaction,
 )
@@ -66,7 +72,7 @@ COUNT_CANDIDATES = (
     "AND status <> 'purged' AND last_activity_at < :cutoff"
 )
 LOCK_ONE = (
-    "SELECT id FROM conversations WHERE tenant_id = :tenant_id AND id = :id "
+    "SELECT status FROM conversations WHERE tenant_id = :tenant_id AND id = :id "
     "AND status <> 'purged' AND last_activity_at < :cutoff FOR UPDATE SKIP LOCKED"
 )
 # Child rows: chhote tukde, id ke kram me. Door trigger har row par cutoff dobara
@@ -143,7 +149,12 @@ def _purge_tenant(engine: Engine, result: TenantResult, params: Params) -> None:
             break
         try:
             outcome = _purge_one(
-                engine, result.tenant_id, conversation_id, cutoff, params
+                engine,
+                result.tenant_id,
+                conversation_id,
+                cutoff,
+                params,
+                retention_days,
             )
         except SQLAlchemyError as error:
             result.failed += 1
@@ -162,13 +173,8 @@ def _purge_tenant(engine: Engine, result: TenantResult, params: Params) -> None:
         else:
             result.processed += 1
             result.deleted += outcome
-    record_run(
-        engine,
-        result,
-        params,
-        action=AUDIT_ACTION,
-        resource_type="conversations",
-        detail={"cutoff": cutoff.isoformat(), "retention_days": retention_days},
+    record_failure(
+        engine, result, params, action=AUDIT_ACTION, resource_type="conversations"
     )
 
 
@@ -178,14 +184,18 @@ def _purge_one(
     conversation_id: UUID,
     cutoff: datetime,
     params: Params,
+    retention_days: int,
 ) -> int | None:
-    """Ek conversation purge karta hai. Child rows ki ginti, ya None agar chhodi."""
+    """Ek conversation purge karta hai. Child rows ki ginti, ya None agar chhodi.
+
+    Delete, stub update aur audit row ek hi transaction me: teeno saath ya koi nahi.
+    """
     ids = {"tenant_id": tenant_id, "id": conversation_id}
     with Session(engine) as session:
         start_transaction(session, tenant_id)
         locked = session.execute(
             text(LOCK_ONE), {**ids, "cutoff": cutoff}
-        ).one_or_none()
+        ).scalar_one_or_none()
         if locked is None:
             # Turn chal raha hai (row locked), ya activity aa gayi, ya kisi aur ne
             # purge kar di. Kuch mat badlo.
@@ -198,7 +208,9 @@ def _purge_one(
             {"c": cutoff.isoformat()},
         )
         removed = 0
+        per_table: dict[str, int] = {}
         for table in CHILD_TABLES:
+            per_table[table] = 0
             while True:
                 gone = (
                     session.connection()
@@ -209,9 +221,24 @@ def _purge_one(
                     .rowcount
                 )
                 removed += gone
+                per_table[table] += gone
                 if gone < params.batch:
                     break
         session.execute(text(MARK_PURGED), ids)
+        audit_unit(
+            session,
+            tenant_id,
+            params,
+            action=AUDIT_ACTION,
+            resource_type="conversations",
+            resource_id=str(conversation_id),
+            detail={
+                "cutoff": cutoff.isoformat(),
+                "retention_days": retention_days,
+                "previous_status": locked,
+                "deleted": per_table,
+            },
+        )
         session.commit()
         return removed
 

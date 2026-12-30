@@ -26,8 +26,8 @@ from app.database.retention import (
     Params,
     RetentionError,
     TenantResult,
+    audit_unit,
     log_job,
-    record_run,
     run_job,
     start_transaction,
 )
@@ -80,30 +80,30 @@ def _purge_tenant(engine: Engine, result: TenantResult, params: Params) -> None:
             session.rollback()
         return
     total = 0
-    try:
-        while total < params.max_per_tenant and not params.should_stop():
-            limit = min(params.batch, params.max_per_tenant - total)
-            with Session(engine) as session:
-                start_transaction(session, result.tenant_id)
-                gone = (
-                    session.connection()
-                    .execute(text(DELETE_BATCH), {**ids, "batch": limit})
-                    .rowcount
+    while total < params.max_per_tenant and not params.should_stop():
+        limit = min(params.batch, params.max_per_tenant - total)
+        with Session(engine) as session:
+            start_transaction(session, result.tenant_id)
+            gone = (
+                session.connection()
+                .execute(text(DELETE_BATCH), {**ids, "batch": limit})
+                .rowcount
+            )
+            if gone:
+                audit_unit(
+                    session,
+                    result.tenant_id,
+                    params,
+                    action=AUDIT_ACTION,
+                    resource_type="idempotency_keys",
+                    detail={"count": gone},
                 )
-                session.commit()
-            total += gone
-            result.examined += gone
-            result.deleted += gone
-            if gone < limit:
-                break
-    finally:
-        record_run(
-            engine,
-            result,
-            params,
-            action=AUDIT_ACTION,
-            resource_type="idempotency_keys",
-        )
+            session.commit()
+        total += gone
+        result.examined += gone
+        result.deleted += gone
+        if gone < limit:
+            break
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
