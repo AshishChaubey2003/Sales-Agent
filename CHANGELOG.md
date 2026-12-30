@@ -4,6 +4,12 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P4 R5-E1: real read-only business tools)
+- `app/brain/tools/handlers.py`: handlers for `search_catalog`, `get_item_details`, `check_availability`, `get_business_hours`, `check_business_open_status`, and `build_read_registry()`; same approved names, `business.read` permission and READ kind as the R5-C catalog
+- Tenant comes only from the registry's tenant transaction (forced RLS, statement timeout); arguments forbid extra fields and never carry tenant, conversation or user ids. Items are addressed by `ref` (`product:<sku>` / `service:<name>`), so no internal uuid or price id reaches the model
+- Only `active` items; search text is escaped for `ILIKE` and bound as a parameter (query up to 100 chars, 1 to 10 results, default 5); names and descriptions are cut (200 / 400 chars) and every result carries an `untrusted_fields` list and a notice; prices come from the existing effective-price rule (discount, then list, else `null`); services report availability as unknown
+- `app/business/queries.py`: new `search_items`, `item_by_ref`, `escape_like`; `catalog()` behaviour unchanged. No migration, no schema change, no API endpoint, no consent or lead code
+
 ### Added (P4 R5-D: conversation lifecycle)
 - `app/brain/conversations.py`: create / get / close with tenant context on every transaction (forced RLS), owner-or-`conversations.read_all` checks, status transitions only `active` to `closed`/`handed_off`, transcripts decrypted only for `conversations.read_all` (audited), others see redacted rows
 - `app/brain/turn.py`: three-phase turn. Tx A claims the conversation lease, replays or takes over by idempotency key (request HMAC checked, max 3 attempts, then a fixed `attempts_exhausted` handoff without calling the LLM) and stores the encrypted customer message; the LLM and tools run with no DB connection held; Tx C re-checks the lease, then writes the assistant message, stage/status, idempotency result and audit row together. A failed turn releases its lease and marks the key `failed`, so a retry resumes without a duplicate customer message

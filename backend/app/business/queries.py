@@ -57,6 +57,32 @@ CATALOG = (
     "ORDER BY i.kind, i.sort_key LIMIT :limit"
 )
 
+# Agent tools ke liye: hamesha sirf `active` items (draft/archived kabhi nahi).
+_ACTIVE_ITEMS = (
+    "WITH items AS ("
+    "SELECT 'product' AS kind, id, sku AS sort_key, name, description, "
+    "availability_status, stock_quantity, NULL::integer AS duration_minutes, "
+    "NULL::boolean AS requires_booking FROM products WHERE status = 'active' "
+    "UNION ALL "
+    "SELECT 'service', id, name, name, description, NULL, NULL, duration_minutes, "
+    "requires_booking FROM services WHERE status = 'active') "
+    "SELECT i.*, p.price_id, p.amount, p.currency, p.price_type, p.valid_from, "
+    "p.valid_to FROM items i "
+    "LEFT JOIN LATERAL (SELECT id AS price_id, amount, currency, price_type, "
+    "valid_from, valid_to FROM product_prices pp "
+    "WHERE coalesce(pp.product_id, pp.service_id) = i.id "
+    "AND pp.valid_from <= :at AND (pp.valid_to IS NULL OR pp.valid_to > :at) "
+    "ORDER BY (pp.price_type = 'discount') DESC LIMIT 1) p ON true "
+)
+SEARCH_ITEMS = (
+    _ACTIVE_ITEMS + "WHERE (CAST(:kind AS text) IS NULL OR i.kind = :kind) "
+    "AND (i.name ILIKE :pattern ESCAPE '\\' "
+    "OR i.description ILIKE :pattern ESCAPE '\\' "
+    "OR (i.kind = 'product' AND i.sort_key ILIKE :pattern ESCAPE '\\')) "
+    "ORDER BY i.kind, i.sort_key LIMIT :limit"
+)  # nosec B608
+ITEM_BY_REF = _ACTIVE_ITEMS + "WHERE i.kind = :kind AND i.sort_key = :key LIMIT 1"  # nosec B608
+
 
 @dataclass(frozen=True)
 class Price:
@@ -184,21 +210,7 @@ def catalog(
             "at": moment_of(at),
         },
     ).all()
-    items = [
-        CatalogItem(
-            kind=row.kind,
-            id=row.id,
-            name=row.name,
-            description=row.description,
-            sort_key=row.sort_key,
-            availability_status=row.availability_status,
-            stock_quantity=row.stock_quantity,
-            duration_minutes=row.duration_minutes,
-            requires_booking=row.requires_booking,
-            price=None if row.amount is None else _price(row, id_field="price_id"),
-        )
-        for row in rows[:limit]
-    ]
+    items = [_catalog_item(row) for row in rows[:limit]]
     last = items[-1] if items else None
     return CatalogPage(
         items=items,
@@ -208,6 +220,60 @@ def catalog(
             else None
         ),
     )
+
+
+def _catalog_item(row: Row[Any]) -> CatalogItem:
+    return CatalogItem(
+        kind=row.kind,
+        id=row.id,
+        name=row.name,
+        description=row.description,
+        sort_key=row.sort_key,
+        availability_status=row.availability_status,
+        stock_quantity=row.stock_quantity,
+        duration_minutes=row.duration_minutes,
+        requires_booking=row.requires_booking,
+        price=None if row.amount is None else _price(row, id_field="price_id"),
+    )
+
+
+def escape_like(text_: str) -> str:
+    """ILIKE ke special akshar (\\, %, _) ko seedha akshar bana do (ESCAPE '\\')."""
+    return text_.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def search_items(
+    session: Session,
+    *,
+    query: str,
+    kind: str | None = None,
+    limit: int = 5,
+    at: datetime | None = None,
+) -> list[CatalogItem]:
+    """Sirf `active` items, naam/sku/description me `query` (escape kiya hua) milne par.
+
+    Kram pakka hai (kind, sort_key) aur `limit` ki hadd hamesha lagti hai.
+    """
+    rows = session.execute(
+        text(SEARCH_ITEMS),
+        {
+            "pattern": f"%{escape_like(query)}%",
+            "kind": kind,
+            "limit": limit,
+            "at": moment_of(at),
+        },
+    ).all()
+    return [_catalog_item(row) for row in rows]
+
+
+def item_by_ref(
+    session: Session, *, kind: str, key: str, at: datetime | None = None
+) -> CatalogItem | None:
+    """Ek `active` item (product: sku, service: naam) uske abhi ke daam ke saath."""
+    row = session.execute(
+        text(ITEM_BY_REF), {"kind": kind, "key": key, "at": moment_of(at)}
+    ).first()
+    return None if row is None else _catalog_item(row)
 
 
 def moment_of(at: datetime | None) -> datetime:
