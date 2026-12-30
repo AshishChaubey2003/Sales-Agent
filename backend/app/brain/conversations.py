@@ -104,7 +104,7 @@ class ConversationService:
         before_seq: int | None = None,
         limit: int = MESSAGE_PAGE,
     ) -> ConversationView:
-        require_permission(actor, (PERM_READ, PERM_READ_ALL))
+        require_permission(actor, PERM_READ)
         with tenant_tx(self._factory, tenant_id) as session:
             row = repo.fetch_conversation(session, tenant_id, conversation_id)
             if row is None:
@@ -126,6 +126,28 @@ class ConversationService:
                     {"messages": len(messages)},
                 )
         return ConversationView(conversation=row, messages=messages, redacted=not full)
+
+    def list_for(
+        self,
+        tenant_id: UUID,
+        actor: Actor,
+        *,
+        status: str | None = None,
+        limit: int = MESSAGE_PAGE,
+        offset: int = 0,
+    ) -> list[repo.ConversationRow]:
+        """Sirf metadata. `read_all` wale ko saari, baaki ko apni conversations."""
+        require_permission(actor, PERM_READ)
+        owner = None if PERM_READ_ALL in actor.permissions else actor.user_id
+        with tenant_tx(self._factory, tenant_id) as session:
+            return repo.list_conversations(
+                session,
+                tenant_id,
+                owner_id=owner,
+                status=status,
+                limit=limit,
+                offset=offset,
+            )
 
     def close(
         self, tenant_id: UUID, actor: Actor, conversation_id: UUID

@@ -55,3 +55,9 @@ class InvalidTransition(BrainError):
 
 class InvalidInput(BrainError):
     code = "invalid_input"
+
+
+class BrainNotConfigured(BrainError):
+    """Keys / LLM key / model set nahi: brain endpoints 503, baaki API chalti hai."""
+
+    code = "brain_not_configured"

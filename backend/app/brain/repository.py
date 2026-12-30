@@ -107,6 +107,29 @@ def fetch_conversation(
     return _conversation(row) if row else None
 
 
+def list_conversations(
+    session: Session,
+    tenant_id: UUID,
+    *,
+    owner_id: UUID | None,
+    status: str | None,
+    limit: int,
+    offset: int,
+) -> list[ConversationRow]:
+    """Naye pehle. owner_id diya ho to sirf us user ki; None = saari (read_all)."""
+    rows = session.execute(
+        text(
+            f"SELECT {_CONVERSATION_COLUMNS} FROM conversations "  # nosec B608  # noqa: S608
+            "WHERE tenant_id = :t AND status <> 'purged' "
+            "AND (CAST(:o AS uuid) IS NULL OR created_by_user_id = CAST(:o AS uuid)) "
+            "AND (CAST(:s AS text) IS NULL OR status = CAST(:s AS text)) "
+            "ORDER BY started_at DESC, id DESC LIMIT :n OFFSET :f"
+        ),
+        {"t": tenant_id, "o": owner_id, "s": status, "n": limit, "f": offset},
+    ).all()
+    return [_conversation(r) for r in rows]
+
+
 def claim_lease(
     session: Session,
     tenant_id: UUID,
