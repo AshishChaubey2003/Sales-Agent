@@ -4,6 +4,14 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P4 R5-D: conversation lifecycle)
+- `app/brain/conversations.py`: create / get / close with tenant context on every transaction (forced RLS), owner-or-`conversations.read_all` checks, status transitions only `active` to `closed`/`handed_off`, transcripts decrypted only for `conversations.read_all` (audited), others see redacted rows
+- `app/brain/turn.py`: three-phase turn. Tx A claims the conversation lease, replays or takes over by idempotency key (request HMAC checked, max 3 attempts, then a fixed `attempts_exhausted` handoff without calling the LLM) and stores the encrypted customer message; the LLM and tools run with no DB connection held; Tx C re-checks the lease, then writes the assistant message, stage/status, idempotency result and audit row together. A failed turn releases its lease and marks the key `failed`, so a retry resumes without a duplicate customer message
+- `app/brain/planning.py`: the LLM only returns a strict JSON plan (intent, reply, up to 4 tool calls); the stage comes from the state-machine table and every tool goes through the registry (stage, permission, 4-call and 2-round limits). LLM errors or two invalid plans become a fixed handoff reply with `llm_unavailable` / `validation_failed`
+- Pending consent/lead effects are collected but not applied yet (no real lead handlers, no external tools); logs and audit rows never hold message text
+- `request_hmac` accepts an optional `key_id` so stored rows verify with their own key; no migration, no schema change
+- Known limitation (tracked for future non-database tools): the registry's tool timeout cannot kill a handler thread. A stuck non-DB handler keeps one of the 8 pool workers until it returns; DB tools are protected by `statement_timeout` (80% of the tool timeout). Such tools need their own client timeouts
+
 ### Added (P4 R5-C: tool registry)
 - `app/brain/tools`: central `ToolRegistry` with a fixed catalog of eight approved tools (name, permission and kind cannot be changed or extended), pydantic argument models (`extra="forbid"`, never `tenant_id`/`conversation_id`/`user_id`), and typed `ToolResult`/`ToolErrorKind`
 - Order of checks per call: budget (4 calls per turn, invalid calls count too), known tool, stage (`record_consent`/`capture_lead` only in `lead_capture`), permission, arguments, run with timeout, output model and size check

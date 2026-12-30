@@ -87,10 +87,17 @@ def blind_index(
 
 
 def request_hmac(
-    provider: KeyProvider, canonical: str, *, tenant_id: object
+    provider: KeyProvider,
+    canonical: str,
+    *,
+    tenant_id: object,
+    key_id: str | None = None,
 ) -> tuple[bytes, str]:
-    """Idempotency request fingerprint: per-tenant HMAC-SHA256 of canonical JSON."""
-    key_id = provider.current_index_key_id()
+    """Idempotency request fingerprint: per-tenant HMAC-SHA256 of canonical JSON.
+
+    `key_id` None = current key; stored row ko verify karne ke liye uski key_id do.
+    """
+    key_id = key_id or provider.current_index_key_id()
     key = provider.derive_index_key(key_id, tenant_id, _IDEMPOTENCY)
     return hmac.new(key, canonical.encode(), hashlib.sha256).digest(), key_id
 
