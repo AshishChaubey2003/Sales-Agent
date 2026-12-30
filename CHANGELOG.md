@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P8 PR 2: customer chat application)
+- `frontend/customer-chat`: React + TypeScript + Vite chat for website visitors using only the existing `/public/v1` API (session, conversation, messages, history, handoff, close). No AI or authorization logic in the browser; visitor token kept in memory only
+- Browser voice: Web Speech recognition (mic only after a click, editable transcript, never auto-sent) and optional read-aloud (off by default, stop control); text chat works when voice is unsupported
+- Handles backend down, expired token, invalid key/origin, rate limit (Retry-After), turn in progress, timeouts, malformed responses; failed sends retry with the same `client_message_id`
+- `.github/workflows/frontend-ci.yml` (path filtered): lint, type check, tests, build, `npm audit`, secret-name scan of the bundle
+- No backend, migration or schema change
+
 ### Added (P8 PR 1: website-widget visitor access and admin console APIs)
 - Migration `0017_widget_keys`: one row per tenant (public key, allowed origins, enabled), forced RLS; `app_runtime` gets SELECT/INSERT and column-limited UPDATE only
 - `POST /public/v1/sessions` (tenant id + public key + allow-listed `Origin`) returns a short-lived HMAC-signed visitor token (`VISITOR_TOKEN_SECRET`, no new library). The token holds only tenant id, visitor id and expiry; the server grants `sales_brain.chat` + `leads.capture` and nothing else. Every refusal is the same generic 403; per-IP, per-visitor and per-tenant rate limits
