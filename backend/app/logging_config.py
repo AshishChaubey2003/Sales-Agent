@@ -22,6 +22,13 @@ EXTRA_FIELDS = (
     "run_id",
     "tenant_id",
     "deleted",
+    "job",
+    "outcome",
+    "examined",
+    "processed",
+    "skipped",
+    "failed",
+    "duration_s",
 )
 
 _KEY_VALUE = re.compile(

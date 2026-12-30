@@ -74,3 +74,23 @@ def test_get_settings_is_cached_and_needs_no_owner_password(
         assert get_settings() is get_settings()
     finally:
         get_settings.cache_clear()
+
+
+def test_maintenance_worker_settings_are_bounded_and_audit_purge_is_off() -> None:
+    from pydantic import ValidationError  # noqa: PLC0415
+
+    from app.config import MaintenanceSettings  # noqa: PLC0415
+
+    default = MaintenanceSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    assert default.maintenance_audit_purge_enabled is False
+    assert (default.maintenance_interval_seconds, default.maintenance_batch_size) == (
+        3600,
+        1000,
+    )
+    for bad in (
+        {"maintenance_interval_seconds": 5},
+        {"maintenance_batch_size": 0},
+        {"maintenance_max_per_tenant": 0},
+    ):
+        with pytest.raises(ValidationError):
+            MaintenanceSettings(_env_file=None, **bad)  # pyright: ignore[reportCallIssue]

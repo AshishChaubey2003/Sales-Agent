@@ -171,6 +171,33 @@ Passwords are never stored in Git. Generate random, different values and keep th
 - `app_maintenance` cannot update or truncate anything, and cannot read audit details.
 - On a server that holds another database with migration 0014 applied, the role already has login and rights, and migration 0012 refuses to run on a new database there. Use one database per server, or run `db-bootstrap` with `APP_MAINTENANCE_PASSWORD` empty and the old database on 0013 first.
 
+## Data retention (R6)
+
+Retention runs as `app_maintenance` only, through the trigger doors already in migration 0016. There is no HTTP endpoint and no tenant-facing control. Every command is a dry run (counts only) unless you add `--apply`. Full policy, guarantees and limits: `docs/RETENTION.md`.
+
+| Data | Rule |
+|---|---|
+| Conversation content (messages, summaries, handoff events) | Removed when `last_activity_at` is older than the tenant's `retention_messages_days` (default 180). The conversation row stays as a `purged` stub |
+| Leads | Anonymized 365 days after creation: encrypted name, email, phone, both blind indexes and key ids are set to NULL |
+| Lead events | Deleted 365 days after the lead was anonymized |
+| Idempotency keys | Deleted once `expires_at` has passed (24 hours) |
+| Consent records | Never deleted (legal review pending) |
+| Audit events | Existing `audit-purge` (365-day floor). The worker runs it only if `MAINTENANCE_AUDIT_PURGE_ENABLED=true` |
+
+One-off runs (counts only; add `--apply` to change data):
+
+    docker compose --profile maintenance run --rm audit-purge python -m app.database.purge_conversations
+    docker compose --profile maintenance run --rm audit-purge python -m app.database.purge_leads
+    docker compose --profile maintenance run --rm audit-purge python -m app.database.purge_idempotency
+
+Scheduled worker (a plain Python loop, no Celery or extra infrastructure):
+
+    docker compose --profile maintenance up -d maintenance-worker      # dry run every MAINTENANCE_INTERVAL_SECONDS
+    docker compose --profile maintenance run --rm maintenance-worker python -m app.database.maintenance_worker once --apply
+    docker compose --profile maintenance run --rm maintenance-worker python -m app.database.maintenance_worker status
+
+To let the service change data, change its `command` to end with `loop --apply`. The container healthcheck runs `maintenance_worker health` (status file fresh and no job failing three cycles in a row). It stops cleanly on SIGTERM, and a run that was killed is marked `interrupted` on the next start.
+
 ## Tenants API (temporary admin token)
 
 | Endpoint | What it does |

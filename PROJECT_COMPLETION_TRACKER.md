@@ -353,3 +353,17 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 |---|---|---|
 | app.platform_admin flag on tenants can be set by the runtime role itself | VERIFIED | fixed in P2-7a (PR #48): the flag no longer grants anything |
 | A fully compromised API process still has platform access | DEFERRED | the process holds both database passwords; a separate admin service (option B) was not chosen |
+
+## R6 - data retention, anonymization and maintenance worker
+
+| Item | Status | Evidence |
+|---|---|---|
+| Conversation content purge (per-tenant `retention_messages_days`, `last_activity_at`, stub kept) | VERIFIED | tests/test_retention_integration.py (PostgreSQL 16) |
+| Lead anonymization at 365 days and lead_events purge 365 days later; consent untouched | VERIFIED | tests/test_retention_integration.py |
+| Expired idempotency key purge | VERIFIED | tests/test_retention_integration.py |
+| Maintenance worker: job locks, status file, health, graceful stop, interrupted-run recovery | VERIFIED | tests/test_maintenance_worker_integration.py |
+| Scheduled audit purge | VERIFIED | opt-in only (`MAINTENANCE_AUDIT_PURGE_ENABLED`), default off, reuses `purge_audit` |
+| Outbox (7 days) and webhook (30 days) cleanup | BLOCKED | `outbox_events` and `webhook_events` tables do not exist in the repository yet; policies recorded in docs/RETENTION.md |
+| `security_events` retention | NOT STARTED | no approved period |
+| Compose smoke run of `maintenance-worker` on the owner's machine | NOT STARTED | Docker not available where this was built |
+
