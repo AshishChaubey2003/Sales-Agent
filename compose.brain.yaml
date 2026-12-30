@@ -8,10 +8,13 @@
 # the main api service — and the default startup path has no mandatory
 # `${DATA_KEYS_FILE:?}` expansion. When you opt into the brain you must provide
 # the key file (the `:?` below is only in this overlay). The mount is read-only.
-# GROQ_* settings for the Sales Brain will be added here in R5.
+# GROQ_API_KEY and GROQ_MODEL come from your shell or .env; both stay empty by
+# default, and the brain then answers 503 not_configured (there is no default model).
 services:
   api:
     environment:
       DATA_KEYS_FILE: /run/keys/data-keys.json
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
     volumes:
       - "${DATA_KEYS_FILE:?set DATA_KEYS_FILE to the host key file path to run the brain}:/run/keys/data-keys.json:ro"

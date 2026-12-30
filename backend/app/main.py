@@ -21,6 +21,7 @@ def _secret_values() -> list[str]:
         settings.platform_admin_token,
         settings.app_runtime_password,
         settings.app_platform_password,
+        settings.groq_api_key,
     ]
     values = [s.get_secret_value() for s in secrets if s is not None]
     # Key file ka path bhi logs se hata do (us jagah ka pata bhi na chale).
