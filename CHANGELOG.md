@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Security (P4 R5-E2 privacy hardening: PII in LLM history)
+- Leak found: `_load_window` only redacted email/phone in older messages, so a customer's name (and any obfuscated email) stayed in every later LLM request
+- Primary guarantee (structured, no detection): the customer message that led to a validated `capture_lead` call is replaced in later history by a fixed placeholder. The capture turn's assistant message carries an integer `pii_seq` marker in `messages.meta` (no schema change). This also covers details sent before consent, without permission, or after a lead already exists
+- Secondary, heuristic layer (`app/brain/redaction.py`, pure): email and phone patterns (now also `a @ b . com`, `(at)` / `[dot]`, sentence-final dots kept) and names from self-introductions (`my name is`, `I am`, `mera naam ... hai`, `main ... hoon`, `Name <mail>`); a learned name is removed from all older messages, only in its Titlecase or UPPER form
+- Not detected (documented): lowercase or Devanagari names, names without an introduction, third-party names, `at` / `dot` written as plain words. The current turn's message still goes to the LLM in full (it needs the details to build the tool call)
+- No migration, no schema change, no change to encryption, AAD or keys
+
 ### Added (P4 R5-E2: deterministic consent and secure lead capture)
 - `app/brain/consent.py`: pure, deterministic consent matcher (no LLM, no DB). Fixed English consent text `lead_capture.v1` with its SHA-256 hash; NFC + casefold; at most 200 chars and 8 tokens; English and Hinglish yes/no phrases; a negative or hedging word wins over a yes; anything unclear is ambiguous, never consent. First ambiguous answer asks once more with the same wording, the second counts as no; the answer is only valid as message `prompt_seq + 1`
 - `app/brain/consent_flow.py`: wires the matcher into a turn. The consent turn never calls the LLM; the LLM can suggest `give_consent` / `decline_consent` but cannot grant (such labels are ignored), and `record_consent` is not an LLM-callable tool

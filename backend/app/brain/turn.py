@@ -44,7 +44,6 @@ from app.brain.errors import (
     Superseded,
     TurnInProgress,
 )
-from app.brain.leads import redact_contact
 from app.brain.lifecycle import (
     PERM_CHAT,
     Actor,
@@ -54,6 +53,12 @@ from app.brain.lifecycle import (
 )
 from app.brain.llm import LlmMessage, LlmProvider
 from app.brain.planning import PlanResult, handoff_result, run_planning
+from app.brain.redaction import (
+    CONTACT_PLACEHOLDER,
+    PII_SEQ_KEY,
+    find_names,
+    redact_history,
+)
 from app.brain.stages import Stage, Status
 from app.brain.state import ConsentState, TurnState
 from app.brain.tools import ToolRegistry
@@ -384,13 +389,23 @@ class TurnService:
     def _load_window(
         self, session: Session, tenant_id: UUID, conversation_id: UUID, upto: int
     ) -> list[LlmMessage]:
-        window: list[LlmMessage] = []
-        for m in repo.fetch_window(
+        """LLM ko jaane wali history. Is turn ka customer message poora (details ke
+        liye), baaki purana: capture wale message ki jagah placeholder (structured),
+        phir email/phone/naam ki heuristic safai (pakki nahi)."""
+        rows = repo.fetch_window(
             session, tenant_id, conversation_id, self._window, upto
-        ):
+        )
+        # capture hue messages: capture wale turn ke assistant message ka marker
+        captured_seqs = {
+            int(m.meta[PII_SEQ_KEY])
+            for m in rows
+            if m.meta and isinstance(m.meta.get(PII_SEQ_KEY), int)
+        }
+        bodies: dict[int, str] = {}
+        for m in rows:
             if m.content_ciphertext is None or not m.content_key_id:
                 continue
-            body = decrypt(
+            bodies[m.seq] = decrypt(
                 self._keys,
                 m.content_ciphertext,
                 m.content_key_id,
@@ -399,10 +414,20 @@ class TurnService:
                 column="content_ciphertext",
                 row_key=message_row_key(conversation_id, m.seq),
             ).decode()
-            if (
-                m.seq != upto
-            ):  # sirf is turn ka message poora; purane me contact chhupao
-                body = redact_contact(body)
+        names: set[str] = set()
+        for m in rows:
+            if m.role == "customer" and m.seq in bodies:
+                names |= find_names(bodies[m.seq])
+        window: list[LlmMessage] = []
+        for m in rows:
+            if m.seq not in bodies:
+                continue
+            body = bodies[m.seq]
+            if m.seq != upto:
+                if m.seq in captured_seqs and m.role == "customer":
+                    body = CONTACT_PLACEHOLDER
+                else:
+                    body = redact_history(body, names)
             window.append(
                 LlmMessage("user" if m.role == "customer" else "assistant", body)
             )
@@ -489,6 +514,8 @@ class TurnService:
                 "tool_calls_used": planned.state.tool_calls_used,
                 "llm_calls": planned.llm_calls,
             }
+            if planned.contact_shared or applied.captured or applied.already_captured:
+                meta[PII_SEQ_KEY] = claim.customer_seq  # is message me contact tha
             if planned.state.consent in _PROMPTING:  # agla message isi ka jawab hai
                 meta["consent_prompt"] = consent_rules.CONSENT_VERSION
                 meta["consent_prompt_seq"] = seq

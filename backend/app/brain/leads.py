@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.brain import redaction
 from app.crypto import (
     KeyProvider,
     blind_index,
@@ -34,9 +35,6 @@ _EMAIL = re.compile(
 )
 _PHONE_CHARS = re.compile(r"^\+?[0-9\s().-]+$")
 _SPACES = re.compile(r"\s+")
-_EMAIL_IN_TEXT = re.compile(r"[^\s@<>]{1,64}@[^\s@<>]{1,255}")
-_PHONE_IN_TEXT = re.compile(r"\+?\d[\d\s().-]{6,}\d")
-REDACTED: Final = "[redacted]"
 
 
 class ContactError(ValueError):
@@ -188,5 +186,5 @@ def _require_same(left: str, right: str) -> None:
 
 
 def redact_contact(text: str) -> str:
-    """Email/phone jaise tukde `[redacted]` (purane messages LLM ko aise jaate hain)."""
-    return _PHONE_IN_TEXT.sub(REDACTED, _EMAIL_IN_TEXT.sub(REDACTED, text))
+    """Email/phone `[redacted]` (logic `redaction.py` me; naam wahan alag se)."""
+    return redaction.redact_contact(text)
