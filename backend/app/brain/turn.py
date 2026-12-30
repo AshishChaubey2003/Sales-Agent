@@ -7,8 +7,8 @@ Tx C  lease abhi bhi hamari? → assistant message → stage/status → idempote
 Ek turn ya poora likha jata hai ya kuch nahi (Tx C ek transaction). Phase B ke beech
 crash ho to lease expire hoti hai aur wahi `client_message_id` dobara bhejne par
 takeover hota hai (customer message dobara nahi likhta); teen koshish ke baad fixed
-handoff jawab. Is skeleton me pending effects (consent/lead) lagu NAHI hote; sirf
-system-reason wale handoff likhe jaate hain.
+handoff jawab. Pending effects (handoff/consent/lead) usi Tx C me lagu hote hain
+(effects.py); consent ka faisla sirf deterministic matcher karta hai (LLM nahi).
 
 Logs/audit me kabhi message ka text nahi: sirf seq, stage, intent aur ginti.
 """
@@ -23,13 +23,17 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.brain import consent as consent_rules
+from app.brain import consent_flow, stages
 from app.brain import repository as repo
-from app.brain import stages
+from app.brain.consent_flow import PERM_CAPTURE, ConsentContext
 from app.brain.conversations import (
     SessionFactory,
     message_row_key,
     tenant_tx,
 )
+from app.brain.effects import HANDOFF_REASON as effects_handoff_reason
+from app.brain.effects import apply_effects, audit_denied
 from app.brain.errors import (
     ConversationClosed,
     ConversationNotFound,
@@ -40,6 +44,7 @@ from app.brain.errors import (
     Superseded,
     TurnInProgress,
 )
+from app.brain.leads import redact_contact
 from app.brain.lifecycle import (
     PERM_CHAT,
     Actor,
@@ -50,7 +55,7 @@ from app.brain.lifecycle import (
 from app.brain.llm import LlmMessage, LlmProvider
 from app.brain.planning import PlanResult, handoff_result, run_planning
 from app.brain.stages import Stage, Status
-from app.brain.state import TurnState
+from app.brain.state import ConsentState, TurnState
 from app.brain.tools import ToolRegistry
 from app.crypto import KeyProvider, decrypt, encrypt, request_hmac, verify_digest
 from app.database.audit import record_audit_event
@@ -62,6 +67,7 @@ CONTENT_MAX_CHARS: Final = 4000
 CONTEXT_WINDOW_MESSAGES: Final = 12
 DEFAULT_LEASE_SECONDS: Final = 120.0
 MAX_ATTEMPTS: Final = 3
+_PROMPTING: Final = frozenset({ConsentState.PROMPTED, ConsentState.AMBIGUOUS_ONCE})
 
 
 @dataclass(frozen=True)
@@ -89,6 +95,8 @@ class _Claim:
     stage: Stage
     window: list[LlmMessage]
     forced_handoff: bool
+    text: str
+    consent: ConsentContext
 
 
 def normalize_content(content: str) -> str:
@@ -237,6 +245,9 @@ class TurnService:
                 )
                 seq = row.customer_seq
             window = self._load_window(session, tenant_id, conversation_id, seq)
+            consent_ctx = self._consent_context(
+                session, tenant_id, conversation_id, seq
+            )
         return _Claim(
             tenant_id=tenant_id,
             actor=actor,
@@ -247,6 +258,26 @@ class TurnService:
             stage=Stage(claimed.stage),
             window=window,
             forced_handoff=forced,
+            text=text_,
+            consent=consent_ctx,
+        )
+
+    @staticmethod
+    def _consent_context(
+        session: Session, tenant_id: UUID, conversation_id: UUID, customer_seq: int
+    ) -> ConsentContext:
+        prompt = repo.fetch_consent_prompt(
+            session, tenant_id, conversation_id, customer_seq
+        )
+        if prompt is not None and prompt.version != consent_rules.CONSENT_VERSION:
+            prompt = None
+        grant = repo.fetch_live_grant(session, tenant_id, conversation_id)
+        lead = repo.fetch_lead_by_conversation(session, tenant_id, conversation_id)
+        return ConsentContext(
+            prompt_seq=prompt.seq if prompt else None,
+            ambiguous=prompt.ambiguous if prompt else 0,
+            has_grant=grant is not None,
+            has_lead=lead is not None,
         )
 
     def _explain_no_lease(
@@ -368,6 +399,10 @@ class TurnService:
                 column="content_ciphertext",
                 row_key=message_row_key(conversation_id, m.seq),
             ).decode()
+            if (
+                m.seq != upto
+            ):  # sirf is turn ka message poora; purane me contact chhupao
+                body = redact_contact(body)
             window.append(
                 LlmMessage("user" if m.role == "customer" else "assistant", body)
             )
@@ -384,39 +419,82 @@ class TurnService:
         )
         if claim.forced_handoff:
             return handoff_result(state, "attempts_exhausted")
-        return run_planning(self._provider, self._registry, state, claim.window)
+        can_capture = PERM_CAPTURE in claim.actor.permissions
+        pending = consent_flow.resolve_pending(
+            state,
+            claim.consent,
+            text=claim.text,
+            customer_seq=claim.customer_seq,
+            can_capture=can_capture,
+        )
+        if pending is not None:  # consent ka jawab: LLM chalta hi nahi
+            return pending
+        planned = run_planning(self._provider, self._registry, state, claim.window)
+        return consent_flow.after_planning(
+            planned,
+            claim.consent,
+            can_capture=can_capture,
+            previous_stage=claim.stage,
+        )
 
     # ---- Tx C -----------------------------------------------------------------
     def _phase_c(self, claim: _Claim, planned: PlanResult) -> TurnOutcome:
         tenant_id, cid = claim.tenant_id, claim.conversation_id
-        new_stage = planned.state.stage
-        status = stages.status_for(new_stage)
         with tenant_tx(self._factory, tenant_id) as session:
             conv = repo.lock_owned_lease(session, tenant_id, cid, claim.lease_id)
             if conv is None:
                 raise Superseded("turn lease was lost")
             old_stage = Stage(conv.stage)
+            seq = repo.reserve_seq(session, tenant_id, cid)
+            request_id = get_request_id()
+            if consent_flow.DENIED_EVENT in planned.security_events:
+                audit_denied(
+                    session,
+                    tenant_id=tenant_id,
+                    actor=claim.actor,
+                    conversation_id=cid,
+                    request_id=request_id,
+                    reason="missing_permission",
+                )
+            applied = apply_effects(
+                session,
+                keys=self._keys,
+                tenant_id=tenant_id,
+                conversation_id=cid,
+                actor=claim.actor,
+                effects=planned.state.effects,
+                message_seq=seq,
+                request_id=request_id,
+            )
+            new_stage = applied.stage or planned.state.stage
+            reply = applied.reply or planned.reply
+            status = stages.status_for(new_stage)
             if not stages.is_legal(old_stage, new_stage):
                 raise InvalidTransition(
                     f"stage {old_stage.value} -> {new_stage.value} is not legal"
                 )
             if status is not Status.ACTIVE:
                 require_transition(Status.ACTIVE, status)
-            seq = repo.reserve_seq(session, tenant_id, cid)
             cipher, ckey = encrypt(
                 self._keys,
-                planned.reply,
+                reply,
                 tenant_id=tenant_id,
                 table="messages",
                 column="content_ciphertext",
                 row_key=message_row_key(cid, seq),
             )
             intent = None if planned.handoff_reason else planned.state.intent.value
-            meta = {
+            meta: dict[str, object] = {
                 "handoff_reason": planned.handoff_reason,
                 "tool_calls_used": planned.state.tool_calls_used,
                 "llm_calls": planned.llm_calls,
             }
+            if planned.state.consent in _PROMPTING:  # agla message isi ka jawab hai
+                meta["consent_prompt"] = consent_rules.CONSENT_VERSION
+                meta["consent_prompt_seq"] = seq
+                meta["ambig"] = int(
+                    planned.state.consent is ConsentState.AMBIGUOUS_ONCE
+                )
             repo.insert_message(
                 session,
                 tenant_id=tenant_id,
@@ -432,6 +510,17 @@ class TurnService:
                 tokens_in=planned.tokens_in,
                 tokens_out=planned.tokens_out,
             )
+            if new_stage is Stage.HUMAN_HANDOFF and not (
+                planned.handoff_reason or applied.handoff_applied
+            ):  # customer ne insaan maanga (intent): handoff event bhi zaroor
+                repo.insert_handoff(
+                    session,
+                    tenant_id=tenant_id,
+                    conversation_id=cid,
+                    reason=effects_handoff_reason,
+                    message_seq=seq,
+                    request_id=request_id,
+                )
             if planned.handoff_reason:
                 repo.insert_handoff(
                     session,
@@ -472,7 +561,9 @@ class TurnService:
                     "intent": intent,
                     "handoff_reason": planned.handoff_reason,
                     "tool_calls_used": planned.state.tool_calls_used,
-                    "effects_deferred": len(planned.state.effects),
+                    "effects_applied": len(planned.state.effects),
+                    "consent": planned.state.consent.value,
+                    "captured": applied.captured,
                 },
             )
         logger.info(
@@ -486,7 +577,7 @@ class TurnService:
         return TurnOutcome(
             customer_seq=claim.customer_seq,
             assistant_seq=seq,
-            reply=planned.reply,
+            reply=reply,
             stage=new_stage.value,
             intent=intent,
             replayed=False,

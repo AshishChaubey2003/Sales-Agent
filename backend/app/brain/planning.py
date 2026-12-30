@@ -66,6 +66,8 @@ class PlanResult:
     tokens_out: int = 0
     llm_calls: int = 0
     tool_results: list[dict[str, Any]] = field(default_factory=list)
+    # Tx C me audit hone wale safe event naam (lead.capture_denied); koi data nahi.
+    security_events: tuple[str, ...] = ()
 
 
 def handoff_result(

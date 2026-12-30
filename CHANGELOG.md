@@ -4,6 +4,15 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P4 R5-E2: deterministic consent and secure lead capture)
+- `app/brain/consent.py`: pure, deterministic consent matcher (no LLM, no DB). Fixed English consent text `lead_capture.v1` with its SHA-256 hash; NFC + casefold; at most 200 chars and 8 tokens; English and Hinglish yes/no phrases; a negative or hedging word wins over a yes; anything unclear is ambiguous, never consent. First ambiguous answer asks once more with the same wording, the second counts as no; the answer is only valid as message `prompt_seq + 1`
+- `app/brain/consent_flow.py`: wires the matcher into a turn. The consent turn never calls the LLM; the LLM can suggest `give_consent` / `decline_consent` but cannot grant (such labels are ignored), and `record_consent` is not an LLM-callable tool
+- `app/brain/leads.py`: strict name / email / phone validation and normalization, blind indexes and AES-256-GCM through the existing crypto module (per-column AAD with the lead id, one key id per row); tool arguments forbid ids; acknowledgements and replies never echo contact details; earlier customer messages are redacted before the LLM sees them
+- `app/brain/effects.py`: pending effects are applied inside the existing Tx C in the order handoff, consent, lead capture. Consent row, lead row, `lead_events(created)` and audit rows commit or roll back together. `leads.capture` is checked in the registry and again when the effect is applied; without it nothing is stored and `lead.capture_denied` is audited. Duplicate capture returns a safe `already_captured`; concurrent duplicates create one lead
+- `app/brain/repository.py`: consent prompt/evidence lookup, live-grant lookup, consent / lead / lead-event inserts (tenant-scoped, `ON CONFLICT DO NOTHING` for the lead)
+- Consent evidence is encrypted separately (AAD with the consent record id) and stays decryptable after the conversation messages are purged
+- No migration, no schema change, no revocation endpoint, no lead read/reveal, no outbox, no retention job (E-3 / R6)
+
 ### Added (P4 R5-E1: real read-only business tools)
 - `app/brain/tools/handlers.py`: handlers for `search_catalog`, `get_item_details`, `check_availability`, `get_business_hours`, `check_business_open_status`, and `build_read_registry()`; same approved names, `business.read` permission and READ kind as the R5-C catalog
 - Tenant comes only from the registry's tenant transaction (forced RLS, statement timeout); arguments forbid extra fields and never carry tenant, conversation or user ids. Items are addressed by `ref` (`product:<sku>` / `service:<name>`), so no internal uuid or price id reaches the model
