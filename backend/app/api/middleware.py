@@ -17,6 +17,9 @@ REQUEST_ID_HEADER = "X-Request-ID"
 # Bahar se aaya ID sirf tab maante hain jab chhota aur saaf ho (log injection roko).
 VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{8,64}")
 
+# Conversation endpoints me customer ka text ho sakta hai: cache kabhi nahi.
+NO_STORE_PATH = re.compile(r"/tenants/[^/]+/conversations(?:/.*)?")
+
 access_logger = logging.getLogger("app.access")
 error_logger = logging.getLogger("app.errors")
 
@@ -50,7 +53,10 @@ class RequestIdMiddleware:
             if message["type"] == "http.response.start":
                 response_started = True
                 status = message["status"]
-                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+                headers = MutableHeaders(scope=message)
+                headers[REQUEST_ID_HEADER] = request_id
+                if NO_STORE_PATH.fullmatch(scope["path"]):
+                    headers["Cache-Control"] = "no-store"
             await send(message)
 
         try:

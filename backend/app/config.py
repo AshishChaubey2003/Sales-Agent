@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     rate_limit_login_failures: int = Field(default=30, ge=1)
     rate_limit_user_requests: int = Field(default=120, ge=1)
     rate_limit_user_denials: int = Field(default=20, ge=1)
+    # Brain message (LLM kharcha) par user ki alag, kam hadd; baaki endpoints par
+    # `rate_limit_user_requests` pehle se lagti hai.
+    rate_limit_user_messages: int = Field(default=30, ge=1)
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
 

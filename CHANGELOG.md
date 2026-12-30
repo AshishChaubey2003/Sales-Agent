@@ -4,6 +4,13 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (P4 R5-E3: internal Sales Brain conversation API)
+- `app/auth/actor.py` `load_actor`: permissions of the authenticated user in the path tenant, read from the existing memberships/roles/permissions tables on the RLS session on every request (no token, body or LLM input is trusted); no active membership means 403
+- `app/brain/runtime.py` + FastAPI lifespan: keys, Groq provider, tool registry and services are built at startup, never at import; missing `DATA_KEYS_FILE` / `GROQ_API_KEY` / `GROQ_MODEL` leaves the brain unconfigured (stable 503 `brain_not_configured`, rest of the API keeps working); no FakeProvider in production; no LLM or DB call at startup; closed on shutdown
+- `app/api/conversations.py`: `POST/GET /tenants/{id}/conversations`, `POST .../{cid}/close`, `POST .../{cid}/messages` (staff only, `sales_brain.chat` / `conversations.read`); strict request models (`extra=forbid`, content 1-4000), fixed error codes (404/403/409/422/503, `Retry-After` on `turn_in_progress`), `Cache-Control: no-store`, listing is metadata only (own conversations, all with `conversations.read_all`)
+- Per-user message rate limit (`rate_limit_user_messages`, default 30/min, Redis, existing limiter policy: Redis down lets normal users continue; 429 + `Retry-After`)
+- No migration, no schema change, no change to encryption, AAD or keys. No history/message-read endpoint yet
+
 ### Security (P4 R5-E2 privacy hardening: PII in LLM history)
 - Leak found: `_load_window` only redacted email/phone in older messages, so a customer's name (and any obfuscated email) stayed in every later LLM request
 - Primary guarantee (structured, no detection): the customer message that led to a validated `capture_lead` call is replaced in later history by a fixed placeholder. The capture turn's assistant message carries an integer `pii_seq` marker in `messages.meta` (no schema change). This also covers details sent before consent, without permission, or after a lead already exists
