@@ -1,4 +1,6 @@
 from pathlib import Path
+from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -45,6 +47,16 @@ class Settings(BaseSettings):
     # P2/P3 bina iske chalte rehte hain. Key material yahan kabhi nahi.
     data_keys_file: Path | None = None
 
+    # Sales Brain ka LLM (R5-B). `fake` sirf tests ke liye; production me mana hai.
+    # GROQ_MODEL owner deta hai: koi default nahi (S-11). Key ya model na ho to
+    # brain endpoints 503 "not_configured" denge; baaki API chalti rehti hai.
+    llm_provider: Literal["groq", "fake"] = "groq"
+    groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str | None = None
+    llm_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
+    llm_max_retries: int = Field(default=2, ge=0, le=5)
+
     # Har minute ki hadd. Pehli do IP address par, baaki do user par.
     # 0 se hadd "band" nahi hoti: galti se suraksha hatne ke bajay API ruk jaye.
     rate_limit_admin_failures: int = Field(default=5, ge=1)
@@ -61,6 +73,32 @@ class Settings(BaseSettings):
         if value and not value.startswith(("http://", "https://")):
             raise ValueError("KEYCLOAK_JWKS_URL must be an http or https URL")
         return value
+
+    @field_validator("groq_api_key", mode="before")
+    @classmethod
+    def _blank_key_is_missing(cls, value: object) -> object:
+        # `GROQ_API_KEY=` (khaali) ka matlab "set nahi", galat key nahi.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("groq_model")
+    @classmethod
+    def _blank_model_is_missing(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
+
+    @field_validator("groq_base_url")
+    @classmethod
+    def _groq_url_allow_list(cls, value: str) -> str:
+        # Key sirf Groq ke https host par jaye; koi aur host nahi (key leak se bachav).
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or parsed.hostname != "api.groq.com":
+            raise ValueError("GROQ_BASE_URL must be an https://api.groq.com URL")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("GROQ_BASE_URL must not contain credentials or a query")
+        return value.rstrip("/")
 
     @field_validator("log_level")
     @classmethod
