@@ -259,6 +259,21 @@ def audit(engine: Engine, tenant: UUID, action: str) -> list[dict[str, Any]]:
         ]
 
 
+def audit_rows(engine: Engine, tenant: UUID, action: str) -> list[dict[str, Any]]:
+    """(resource_id, outcome, request_id, detail) rows, atomicity check ke liye."""
+    with engine.connect() as conn:
+        return [
+            dict(r._mapping)
+            for r in conn.execute(
+                text(
+                    "SELECT resource_id, outcome, request_id, detail FROM audit_events "
+                    "WHERE tenant_id = :t AND action = :a ORDER BY id"
+                ),
+                {"t": tenant, "a": action},
+            )
+        ]
+
+
 # --- conversations ---
 
 
@@ -388,7 +403,7 @@ def test_activity_after_selection_protects_the_conversation(
         woke = conversation(conn, a, 1)  # ab jawan hai (selection ke baad activity)
     cutoff = scalar(superuser, "SELECT now() - interval '180 days'")
     outcome = purge_conversations._purge_one(
-        maintenance, a, woke, cutoff, Params(True, 100, 100, "r")
+        maintenance, a, woke, cutoff, Params(True, 100, 100, "r"), 180
     )
     assert outcome is None
     assert count(superuser, "messages", a, f"conversation_id = '{woke}'") == 2
@@ -406,7 +421,7 @@ def test_dry_run_changes_nothing_and_counts(
     assert audit(superuser, a, "conversations.purge") == []
 
 
-def test_repeated_run_is_idempotent_and_records_once(
+def test_repeated_run_is_idempotent_and_records_once_per_conversation(
     maintenance: Engine, superuser: Engine, tenants: tuple[UUID, UUID]
 ) -> None:
     a, _ = tenants
@@ -415,9 +430,12 @@ def test_repeated_run_is_idempotent_and_records_once(
     first = purge_conversations.purge(maintenance, apply=True)
     second = purge_conversations.purge(maintenance, apply=True)
     assert (first.processed, second.examined, second.processed) == (1, 0, 0)
-    records = audit(superuser, a, "conversations.purge")
-    assert len(records) == 1
-    assert set(records[0]) >= {"examined", "processed", "deleted", "cutoff"}
+    rows = audit_rows(superuser, a, "conversations.purge")
+    assert len(rows) == 1  # retry ne duplicate record nahi banaya
+    assert rows[0]["outcome"] == "success"
+    assert set(rows[0]["detail"]) >= {"cutoff", "retention_days", "deleted"}
+    assert rows[0]["detail"]["deleted"]["messages"] == 2
+    assert "content" not in str(rows[0]["detail"])
 
 
 def test_failed_conversation_rolls_back_and_run_recovers(
@@ -437,11 +455,20 @@ def test_failed_conversation_rolls_back_and_run_recovers(
     for conv in (first, second):
         assert not purged(superuser, conv)
         assert count(superuser, "messages", a, f"conversation_id = '{conv}'") == 2
-    assert audit(superuser, a, "conversations.purge")[0]["failed"] == 2
+    # Kaam fail hua to koi success record nahi; sirf ek failure record (alag tx me).
+    rows = audit_rows(superuser, a, "conversations.purge")
+    assert [r["outcome"] for r in rows] == ["failure"]
+    assert rows[0]["detail"]["failed"] == 2
     monkeypatch.undo()
     recovered = purge_conversations.purge(maintenance, apply=True)
     assert recovered.processed == 2
     assert purged(superuser, first) and purged(superuser, second)
+    ok = [
+        r
+        for r in audit_rows(superuser, a, "conversations.purge")
+        if r["outcome"] == "success"
+    ]
+    assert {r["resource_id"] for r in ok} == {str(first), str(second)}
 
 
 def test_tenant_a_cannot_purge_tenant_b(
@@ -453,7 +480,7 @@ def test_tenant_a_cannot_purge_tenant_b(
     cutoff = scalar(superuser, "SELECT now() - interval '180 days'")
     # a ke context me b ki conversation dikhti hi nahi.
     outcome = purge_conversations._purge_one(
-        maintenance, a, b_old, cutoff, Params(True, 100, 100, "r")
+        maintenance, a, b_old, cutoff, Params(True, 100, 100, "r"), 180
     )
     assert outcome is None
     assert not purged(superuser, b_old)
@@ -583,7 +610,7 @@ def test_lead_is_anonymized_with_no_pii_left_and_event_written(
         i=old,
     )
     assert leftover == 0
-    assert audit(superuser, a, "leads.anonymize")[0]["processed"] == 1
+    assert sum(r["count"] for r in audit(superuser, a, "leads.anonymize")) == 1
 
 
 def test_lead_boundary_is_strict_in_any_time_zone(
@@ -634,7 +661,7 @@ def test_lead_events_deleted_only_365_days_after_anonymization(
     assert scalar(superuser, left, i=long_ago) == 0
     assert scalar(superuser, left, i=recent) == 1
     assert scalar(superuser, left, i=live) == 1
-    assert audit(superuser, a, "lead_events.purge")[0]["deleted"] == 1
+    assert sum(r["count"] for r in audit(superuser, a, "lead_events.purge")) == 1
 
 
 def test_lead_job_is_idempotent_and_tenant_scoped(
@@ -751,7 +778,7 @@ def test_only_expired_idempotency_keys_go_and_tenants_are_isolated(
     run = purge_idempotency.purge(maintenance, apply=True)
     assert run.deleted == 3
     assert count(superuser, "idempotency_keys", a) == 2
-    assert audit(superuser, a, "idempotency_keys.purge")[0]["deleted"] == 4
+    assert sum(r["count"] for r in audit(superuser, a, "idempotency_keys.purge")) == 4
 
 
 def test_idempotency_batches_are_bounded(
@@ -952,3 +979,316 @@ def test_main_exits_1_when_a_tenant_fails(
     # run_job holds a reference made at call time through the module function.
     assert module.main(["--apply"]) == 1
     assert "failures" in capsys.readouterr().err
+
+
+# --- R6 hardening: lease / atomic audit / lifecycle / qualification_data ---
+
+LEASE_SECONDS = 120.0
+
+
+def runtime_claim(engine: Engine, tenant: UUID, conv: UUID) -> object:
+    """Asli `claim_lease` (brain/repository.py), app_runtime role, apni tx me commit."""
+    from uuid import uuid4
+
+    from app.brain.repository import claim_lease
+
+    with Session(engine) as session:
+        set_tenant(session, tenant)
+        row = claim_lease(session, tenant, conv, uuid4(), LEASE_SECONDS)
+        session.commit()
+        return row
+
+
+def last_activity_age_days(engine: Engine, conv: UUID) -> float:
+    return float(
+        scalar(
+            engine,
+            "SELECT extract(epoch FROM now() - last_activity_at) / 86400 "
+            "FROM conversations WHERE id = :i",
+            i=conv,
+        )
+    )
+
+
+def test_claimed_turn_lease_takes_conversation_out_of_purge_scope(
+    maintenance: Engine,
+    runtime: Engine,
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],
+) -> None:
+    """Asli bachav: claim_lease last_activity_at = now() likhta hai (turn ke dauran)."""
+    a, _ = tenants
+    with superuser.begin() as conn:
+        old = conversation(conn, a, 300)
+    assert runtime_claim(runtime, a, old) is not None
+    assert last_activity_age_days(superuser, old) < 0.01
+    run = purge_conversations.purge(maintenance, apply=True)
+    assert (run.examined, run.processed) == (0, 0)
+    assert not purged(superuser, old)
+    assert count(superuser, "messages", a, f"conversation_id = '{old}'") == 2
+    # Turn khatam, phir bhi >= 1 din tak (retention CHECK > 0) purge nahi hoga.
+    assert scalar(
+        superuser,
+        "SELECT turn_lease_id IS NOT NULL FROM conversations WHERE id = :i",
+        i=old,
+    )
+
+
+def test_purge_skips_row_locked_by_a_turn_commit_step(
+    maintenance: Engine,
+    runtime: Engine,
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],
+) -> None:
+    """Turn ka commit step (lock_owned_lease, FOR UPDATE) row pakde to purge skip."""
+    a, _ = tenants
+    with superuser.begin() as conn:
+        old = conversation(conn, a, 300)
+    cutoff = scalar(superuser, "SELECT now() - interval '180 days'")
+    with Session(runtime) as turn:
+        set_tenant(turn, a)
+        turn.execute(
+            text(
+                "SELECT id FROM conversations WHERE tenant_id = :t AND id = :c "
+                "FOR UPDATE"
+            ),
+            {"t": a, "c": old},
+        )
+        outcome = purge_conversations._purge_one(
+            maintenance, a, old, cutoff, Params(True, 100, 100, "r"), 180
+        )
+        turn.rollback()
+    assert outcome is None
+    assert not purged(superuser, old)
+    assert count(superuser, "messages", a, f"conversation_id = '{old}'") == 2
+    assert audit_rows(superuser, a, "conversations.purge") == []
+
+
+def waiting_backends(engine: Engine) -> int:
+    return int(
+        scalar(
+            engine,
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+            "AND datname = current_database()",
+        )
+    )
+
+
+def test_turn_arriving_while_purge_holds_the_row_cannot_use_purged_conversation(
+    maintenance: Engine,
+    runtime: Engine,
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Purge row pakde ho, tab turn aaye: claim_lease ruk kar 0 rows paye."""
+    a, _ = tenants
+    with superuser.begin() as conn:
+        old = conversation(conn, a, 300)
+    cutoff = scalar(superuser, "SELECT now() - interval '180 days'")
+    in_purge = threading.Event()
+    release = threading.Event()
+    real_audit = purge_conversations.audit_unit
+
+    def paused_audit(*args: Any, **kwargs: Any) -> None:
+        real_audit(*args, **kwargs)
+        in_purge.set()  # delete + stub update ho chuke, row lock abhi bhi hai
+        assert release.wait(20)
+
+    monkeypatch.setattr(purge_conversations, "audit_unit", paused_audit)
+    results: dict[str, object] = {}
+
+    def do_purge() -> None:
+        results["purge"] = purge_conversations._purge_one(
+            maintenance, a, old, cutoff, Params(True, 100, 100, "r"), 180
+        )
+
+    def do_turn() -> None:
+        results["turn"] = runtime_claim(runtime, a, old)
+
+    purger = threading.Thread(target=do_purge)
+    purger.start()
+    assert in_purge.wait(20)
+    claimer = threading.Thread(target=do_turn)
+    claimer.start()
+    for _ in range(100):  # turn sach me row lock par ruka hai
+        if waiting_backends(superuser) >= 1:
+            break
+        threading.Event().wait(0.1)
+    assert waiting_backends(superuser) >= 1
+    assert "turn" not in results
+    release.set()
+    purger.join(20)
+    claimer.join(20)
+    assert results["purge"] is not None
+    assert results["turn"] is None  # purged conversation par naya turn nahi
+    assert purged(superuser, old)
+
+
+def test_purge_cannot_delete_while_lease_conversation_is_fresh_even_if_lease_stale(
+    maintenance: Engine, superuser: Engine, tenants: tuple[UUID, UUID]
+) -> None:
+    """Lease wali conversation bhi sirf last_activity_at se judge hoti hai."""
+    a, _ = tenants
+    with superuser.begin() as conn:
+        fresh = conversation(conn, a, 0.01, lease=True)
+    run = purge_conversations.purge(maintenance, apply=True)
+    assert run.examined == 0
+    assert not purged(superuser, fresh)
+
+
+def test_maintenance_role_cannot_read_lease_columns(maintenance: Engine) -> None:
+    """Lease check ke liye naya grant nahi: role lease columns padh hi nahi sakta."""
+    with (
+        pytest.raises(ProgrammingError, match="permission denied"),
+        maintenance.connect() as conn,
+    ):
+        conn.execute(text("SELECT turn_lease_until FROM conversations"))
+
+
+@pytest.mark.parametrize("status", ["active", "closed", "handed_off"])
+def test_every_non_purged_status_follows_the_same_retention_rule(
+    maintenance: Engine, superuser: Engine, tenants: tuple[UUID, UUID], status: str
+) -> None:
+    """Approved F-13 rule pinned: status se nahi, sirf last_activity_at se faisla."""
+    a, _ = tenants
+    with superuser.begin() as conn:
+        idle = conversation(conn, a, 300, status=status)
+        recent = conversation(conn, a, 5, status=status)
+    purge_conversations.purge(maintenance, apply=True)
+    assert purged(superuser, idle)
+    assert not purged(superuser, recent)
+
+
+def test_audit_insert_failure_rolls_the_conversation_purge_back(
+    maintenance: Engine,
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    a, _ = tenants
+    with superuser.begin() as conn:
+        old = conversation(conn, a, 300)
+
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise OperationalError("audit", {}, Exception("insert failed"))
+
+    monkeypatch.setattr(purge_conversations, "audit_unit", boom)
+    run = purge_conversations.purge(maintenance, apply=True)
+    assert (run.processed, run.failed) == (0, 1)
+    assert not purged(superuser, old)
+    assert count(superuser, "messages", a, f"conversation_id = '{old}'") == 2
+    monkeypatch.undo()
+    assert purge_conversations.purge(maintenance, apply=True).processed == 1
+    rows = [
+        r
+        for r in audit_rows(superuser, a, "conversations.purge")
+        if r["outcome"] == "success"
+    ]
+    assert len(rows) == 1  # retry ne ek hi success record likha
+
+
+def test_audit_insert_failure_rolls_the_lead_anonymization_back(
+    maintenance: Engine,
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    a, _ = tenants
+    with superuser.begin() as conn:
+        old = lead(conn, a, 400)
+
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise OperationalError("audit", {}, Exception("insert failed"))
+
+    monkeypatch.setattr(purge_leads, "audit_unit", boom)
+    failed = purge_leads.purge(maintenance, apply=True)
+    assert failed.failed >= 1
+    assert count(superuser, "leads", a, f"id = '{old}' AND status = 'new'") == 1
+    assert count(superuser, "lead_events", a, f"lead_id = '{old}'") == 1
+    monkeypatch.undo()
+    purge_leads.purge(maintenance, apply=True)
+    purge_leads.purge(maintenance, apply=True)
+    assert sum(r["count"] for r in audit(superuser, a, "leads.anonymize")) == 1
+
+
+def test_idempotency_audit_failure_rolls_the_delete_back(
+    maintenance: Engine,
+    superuser: Engine,
+    tenants: tuple[UUID, UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    a, _ = tenants
+    with superuser.begin() as conn:
+        ca = conversation(conn, a, 1, messages=0)
+        idem(conn, a, ca, expired=True, n=2)
+
+    def boom(*_a: Any, **_k: Any) -> None:
+        raise OperationalError("audit", {}, Exception("insert failed"))
+
+    monkeypatch.setattr(purge_idempotency, "audit_unit", boom)
+    purge_idempotency.purge(maintenance, apply=True)
+    assert count(superuser, "idempotency_keys", a) == 2
+
+
+def test_dry_run_writes_no_audit_rows_for_any_job(
+    maintenance: Engine, superuser: Engine, tenants: tuple[UUID, UUID]
+) -> None:
+    a, _ = tenants
+    with superuser.begin() as conn:
+        conversation(conn, a, 300)
+        lead(conn, a, 400)
+    purge_conversations.purge(maintenance, apply=False)
+    purge_leads.purge(maintenance, apply=False)
+    purge_idempotency.purge(maintenance, apply=False)
+    assert (
+        scalar(
+            superuser,
+            "SELECT count(*) FROM audit_events WHERE tenant_id = :t "
+            "AND action IN ('conversations.purge', 'leads.anonymize', "
+            "'lead_events.purge', 'idempotency_keys.purge')",
+            t=a,
+        )
+        == 0
+    )
+
+
+def test_lead_qualification_data_defaults_empty_and_is_not_touched(
+    maintenance: Engine, superuser: Engine, tenants: tuple[UUID, UUID]
+) -> None:
+    """App code qualification_data nahi likhta; anonymize usko nahi chhoota."""
+    a, _ = tenants
+    with superuser.begin() as conn:
+        old = lead(conn, a, 400)
+    before = scalar(
+        superuser, "SELECT qualification_data::text FROM leads WHERE id = :i", i=old
+    )
+    assert before == "{}"
+    purge_leads.purge(maintenance, apply=True)
+    after = scalar(
+        superuser, "SELECT qualification_data::text FROM leads WHERE id = :i", i=old
+    )
+    assert after == "{}"
+    assert count(superuser, "consent_records", a) >= 1  # consent evidence rehta hai
+
+
+def test_nothing_in_app_code_writes_qualification_data() -> None:
+    """Tripwire: koi writer aaye to pehle anonymization + grant ka faisla zaroori."""
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[1] / "app"
+    offenders = [
+        str(p.relative_to(root))
+        for p in root.rglob("*.py")
+        if "qualification_data" in p.read_text(encoding="utf-8")
+    ]
+    assert offenders == [], (
+        "qualification_data is a free jsonb that app_maintenance cannot clear; "
+        "see docs/RETENTION.md before writing personal data into it"
+    )

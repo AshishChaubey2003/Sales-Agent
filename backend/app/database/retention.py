@@ -153,33 +153,49 @@ def run_job(
     return run
 
 
-def record_run(
+def audit_unit(
+    session: Session,
+    tenant_id: UUID,
+    params: Params,
+    *,
+    action: str,
+    resource_type: str,
+    resource_id: str | None = None,
+    detail: dict[str, Any],
+) -> None:
+    """Audit row, usi transaction me jisme kaam hua: dono saath aate hain ya dono nahi.
+
+    Isliye commit ke baad crash se "kaam hua, record nahi" nahi ho sakta, aur retry
+    kisi purane kaam ka dobara record nahi likhta (wo kaam ab qualify hi nahi karta).
+    detail me sirf ginti/cutoff; personal data kabhi nahi.
+    """
+    record_audit_event(
+        session,
+        tenant_id=tenant_id,
+        actor_type="system",
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        outcome="success",
+        request_id=params.run_id,
+        detail=detail,
+    )
+
+
+def record_failure(
     engine: Engine,
     result: TenantResult,
     params: Params,
     *,
     action: str,
     resource_type: str,
-    detail: dict[str, Any] | None = None,
 ) -> None:
-    """Tenant run ka ek audit row, apni transaction me (sirf apply me, kaam hua ho to).
+    """Failed units ka ek record (tenant per run), alag transaction me, sirf apply me.
 
-    Ye record fail ho to job fail nahi hoti: data pehle hi sahi tarah badal chuka hai;
-    sirf log me jata hai.
+    Ye record fail ho to job fail nahi hoti; sirf log me jata hai.
     """
-    if not params.apply:
+    if not params.apply or not result.failed:
         return
-    if not (result.processed or result.deleted or result.failed):
-        return
-    outcome = "failure" if result.failed else "success"
-    body: dict[str, Any] = {
-        "examined": result.examined,
-        "processed": result.processed,
-        "deleted": result.deleted,
-        "skipped": result.skipped,
-        "failed": result.failed,
-        **(detail or {}),
-    }
     try:
         with Session(engine) as session:
             start_transaction(session, result.tenant_id)
@@ -189,14 +205,18 @@ def record_run(
                 actor_type="system",
                 action=action,
                 resource_type=resource_type,
-                outcome=outcome,
+                outcome="failure",
                 request_id=params.run_id,
-                detail=body,
+                detail={
+                    "examined": result.examined,
+                    "processed": result.processed,
+                    "failed": result.failed,
+                },
             )
             session.commit()
     except SQLAlchemyError as error:
         logger.error(
-            "retention audit record not written: %s",
+            "retention failure record not written: %s",
             type(error).__name__,
             extra={"run_id": params.run_id, "tenant_id": str(result.tenant_id)},
         )

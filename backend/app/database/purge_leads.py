@@ -32,8 +32,8 @@ from app.database.retention import (
     Params,
     RetentionError,
     TenantResult,
+    audit_unit,
     log_job,
-    record_run,
     run_job,
     start_transaction,
 )
@@ -111,28 +111,8 @@ def _purge_tenant(engine: Engine, result: TenantResult, params: Params) -> None:
             session.rollback()
         result.examined = leads + events
         return
-    try:
-        _anonymize(engine, result, params)
-        _delete_events(engine, result, params)
-    finally:
-        # Beech me fail bhi ho to jo ho chuka, uska record likho.
-        for action, resource, processed, deleted in (
-            (ANONYMIZE_ACTION, "leads", result.processed, 0),
-            (EVENTS_ACTION, "lead_events", 0, result.deleted),
-        ):
-            record_run(
-                engine,
-                TenantResult(
-                    result.tenant_id,
-                    examined=processed + deleted,
-                    processed=processed,
-                    deleted=deleted,
-                ),
-                params,
-                action=action,
-                resource_type=resource,
-                detail={"retention_days": LEAD_RETENTION_DAYS},
-            )
+    _anonymize(engine, result, params)
+    _delete_events(engine, result, params)
 
 
 def _anonymize(engine: Engine, result: TenantResult, params: Params) -> None:
@@ -149,6 +129,15 @@ def _anonymize(engine: Engine, result: TenantResult, params: Params) -> None:
                 )
                 .rowcount
             )
+            if done:
+                audit_unit(
+                    session,
+                    result.tenant_id,
+                    params,
+                    action=ANONYMIZE_ACTION,
+                    resource_type="leads",
+                    detail={"count": done, "retention_days": LEAD_RETENTION_DAYS},
+                )
             session.commit()
         total += done
         result.examined += done
@@ -172,6 +161,15 @@ def _delete_events(engine: Engine, result: TenantResult, params: Params) -> None
                 )
                 .rowcount
             )
+            if gone:
+                audit_unit(
+                    session,
+                    result.tenant_id,
+                    params,
+                    action=EVENTS_ACTION,
+                    resource_type="lead_events",
+                    detail={"count": gone, "retention_days": EVENT_RETENTION_DAYS},
+                )
             session.commit()
         total += gone
         result.examined += gone

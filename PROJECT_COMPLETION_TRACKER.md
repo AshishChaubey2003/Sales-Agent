@@ -362,8 +362,13 @@ Merged on 2026-12-29 as PR #36 (merge commit cd56b84, commit 70d6afc) and PR #37
 | Lead anonymization at 365 days and lead_events purge 365 days later; consent untouched | VERIFIED | tests/test_retention_integration.py |
 | Expired idempotency key purge | VERIFIED | tests/test_retention_integration.py |
 | Maintenance worker: job locks, status file, health, graceful stop, interrupted-run recovery | VERIFIED | tests/test_maintenance_worker_integration.py |
+| Turn protection (lease sets `last_activity_at`; recheck under row lock; purged conversation refuses a new turn) | VERIFIED | concurrency tests with the real `claim_lease` (threads, `pg_stat_activity` wait check) |
+| Audit row atomic with the work (no summary written after the fact; audit failure rolls the work back) | VERIFIED | tests/test_retention_integration.py |
+| CLI dry-run default, `--apply` required, SIGTERM exit 0, advisory locks released | VERIFIED | subprocess test in tests/test_maintenance_worker_integration.py; `docker compose config` |
+| Active-conversation policy (idle `active` conversations are purged) | OWNER DECISION | docs/RETENTION.md open point 1 |
+| `qualification_data` anonymization | OWNER DECISION | nothing writes it; tripwire test; docs/RETENTION.md open point 2 |
 | Scheduled audit purge | VERIFIED | opt-in only (`MAINTENANCE_AUDIT_PURGE_ENABLED`), default off, reuses `purge_audit` |
 | Outbox (7 days) and webhook (30 days) cleanup | BLOCKED | `outbox_events` and `webhook_events` tables do not exist in the repository yet; policies recorded in docs/RETENTION.md |
 | `security_events` retention | NOT STARTED | no approved period |
-| Compose smoke run of `maintenance-worker` on the owner's machine | NOT STARTED | Docker not available where this was built |
+| Compose smoke run of `maintenance-worker` on a Docker daemon | NOT STARTED | `docker compose config` checked only; no daemon where this was built |
 
