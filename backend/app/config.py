@@ -66,8 +66,27 @@ class Settings(BaseSettings):
     # Brain message (LLM kharcha) par user ki alag, kam hadd; baaki endpoints par
     # `rate_limit_user_requests` pehle se lagti hai.
     rate_limit_user_messages: int = Field(default=30, ge=1)
+    # Public widget (anonymous visitors): har minute, IP par aur visitor par.
+    rate_limit_visitor_sessions: int = Field(default=20, ge=1)
+    rate_limit_visitor_requests: int = Field(default=60, ge=1)
+    rate_limit_visitor_tenant_messages: int = Field(default=300, ge=1)
+
+    # Website widget ka visitor token. Secret sirf server par; browser ko kabhi nahi.
+    # Na ho to public widget endpoints band (503), baaki app chalta rahe.
+    visitor_token_secret: SecretStr | None = None
+    visitor_token_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
 
     model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
+
+    @field_validator("visitor_token_secret", mode="before")
+    @classmethod
+    def _visitor_secret(cls, value: object) -> object:
+        if isinstance(value, str):
+            if not value.strip():
+                return None
+            if len(value) < 32:
+                raise ValueError("VISITOR_TOKEN_SECRET must be at least 32 characters")
+        return value
 
     @field_validator("keycloak_jwks_url")
     @classmethod

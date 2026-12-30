@@ -18,7 +18,9 @@ REQUEST_ID_HEADER = "X-Request-ID"
 VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{8,64}")
 
 # Conversation endpoints me customer ka text ho sakta hai: cache kabhi nahi.
-NO_STORE_PATH = re.compile(r"/tenants/[^/]+/conversations(?:/.*)?")
+NO_STORE_PATH = re.compile(
+    r"/tenants/[^/]+/conversations(?:/.*)?|/public/v1/conversations(?:/.*)?"
+)
 
 access_logger = logging.getLogger("app.access")
 error_logger = logging.getLogger("app.errors")

@@ -16,5 +16,7 @@ services:
       DATA_KEYS_FILE: /run/keys/data-keys.json
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-}
+      # >= 32 chars; unset = /public/v1 answers 503 (website widget off)
+      VISITOR_TOKEN_SECRET: ${VISITOR_TOKEN_SECRET:-}
     volumes:
       - "${DATA_KEYS_FILE:?set DATA_KEYS_FILE to the host key file path to run the brain}:/run/keys/data-keys.json:ro"

@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.admin_console import router as admin_console_router
 from app.api.auth import router as auth_router
 from app.api.business_hours import router as business_hours_router
 from app.api.business_profile import router as business_profile_router
@@ -12,6 +13,8 @@ from app.api.health import router as health_router
 from app.api.middleware import install_request_handling
 from app.api.prices import product_prices_router, service_prices_router
 from app.api.products import router as products_router
+from app.api.public import PublicCorsMiddleware
+from app.api.public import router as public_router
 from app.api.services import router as services_router
 from app.api.tenant_settings import router as tenant_settings_router
 from app.api.tenants import router as tenants_router
@@ -52,6 +55,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Voice Sales Agent V2", lifespan=lifespan)
+app.add_middleware(PublicCorsMiddleware)
 install_request_handling(app)
 app.include_router(health_router)
 app.include_router(auth_router)
@@ -61,6 +65,8 @@ app.include_router(business_profile_router)
 app.include_router(business_hours_router)
 app.include_router(catalog_router)
 app.include_router(conversations_router)
+app.include_router(public_router)
+app.include_router(admin_console_router)
 # Price routers products/services ke apne routers se pehle: "/{id}/prices" aur
 # "/{id}/price" pehle match hon, "/{id}" baad me.
 app.include_router(product_prices_router)
