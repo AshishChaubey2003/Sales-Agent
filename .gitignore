@@ -37,3 +37,4 @@ logs/
 *.sqlite3
 *.db
 tmp/
+node_modules/
