@@ -66,7 +66,11 @@ request. There is no daily limit in the app.
 - No page for team members; owners are added on the command line.
 - No email from Keycloak (no "forgot password"); reset passwords in the console.
 - A visitor network with one shared address (an office) shares the limit of new chats.
-- Caddy, PostgreSQL and Redis images follow their minor version; rebuild regularly for fixes.
+- **Caddy 2.11.9** (the newest release on 31 Dec 2026) contains Go libraries with 8 known HIGH
+  findings, mostly denial of service. No fixed Caddy release exists yet. CI reports them on every
+  run. When a newer version is out, change the version in `infra/caddy/Dockerfile` and deploy.
+- PostgreSQL and Redis follow their major version. Get fixes regularly with
+  `bash scripts/prod/compose.sh pull postgres redis keycloak-db`, then `deploy.sh`.
 
 ## Changing the hostname
 

@@ -37,7 +37,9 @@ RUN cd customer-chat \
     && npm run check:bundle
 
 FROM caddy:2.11.9-alpine
-RUN addgroup -S -g 10001 web && adduser -S -D -H -u 10001 -G web web \
+# Security fixes that are newer than the base image.
+RUN apk upgrade --no-cache \
+    && addgroup -S -g 10001 web && adduser -S -D -H -u 10001 -G web web \
     && mkdir -p /data/caddy /config/caddy \
     && chown -R web:web /data /config
 COPY infra/caddy/Caddyfile /etc/caddy/Caddyfile
