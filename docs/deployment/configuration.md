@@ -123,20 +123,27 @@ itself" step is clean on the new version.
 `scripts/prod/deploy.sh` step 4 (`pre_migration_backup` in `scripts/prod/lib.sh`) decides
 **fail-closed** whether to back up before running migrations:
 
-- It asks the database once whether the `tenants` table holds any row.
-- **Confirmed data** (at least one tenant): it runs `scripts/prod/backup.sh` first, and if that
-  backup fails the whole deployment stops — migrations do not run.
-- **Confirmed none** (no `tenants` table yet, or it is empty): first-install path, nothing to
-  back up.
-- **Anything else** — a connection error, a query failure, or an unexpected/empty answer — stops
-  the deployment. A transient fault can never be mistaken for an empty database and silently skip
-  the backup.
+- It asks the database in **two** steps: first whether the `tenants` table exists
+  (`to_regclass`), and only if it does, whether it holds any row (`exists`). The two queries are
+  deliberate: a single statement that both checks for the table and reads from it fails to *parse*
+  on a brand-new database, because Postgres resolves the `from tenants` reference at plan time
+  before the `CASE` can short-circuit, raising `relation "tenants" does not exist`.
+- **No `tenants` table yet**: first-install path, nothing to back up.
+- **Confirmed data** (table exists with at least one tenant): it runs `scripts/prod/backup.sh`
+  first, and if that backup fails the whole deployment stops — migrations do not run.
+- **Confirmed none** (table exists but is empty): first-install path, nothing to back up.
+- **Anything else** — a connection error, a query failure, or an unexpected/empty answer from
+  either query — stops the deployment. A transient fault can never be mistaken for an empty
+  database and silently skip the backup.
 - `SKIP_BACKUP=1` skips the backup even when data exists; it is used only by the restore flow,
   right after a backup has just been restored onto a fresh server.
 
-`scripts/prod/test_deploy_backup.sh` covers all of these (empty, populated, transient failure,
-SQL failure, invalid output, backup failure, and the successful backup-then-migrate path) with
-no Docker; CI runs it in the production-stack job.
+`scripts/prod/test_deploy_backup.sh` covers all of these (table absent, empty table, populated,
+table-check and data-check connection/SQL/invalid/empty failures, backup failure, and the
+successful backup-then-migrate path) with no Docker; CI runs it in the production-stack job. The
+real-database first-install path is exercised by the production-stack integration test, which
+runs `deploy.sh` against a freshly created PostgreSQL where the `tenants` table does not yet
+exist.
 
 ## Changing the hostname
 
