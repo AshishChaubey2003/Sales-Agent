@@ -52,9 +52,11 @@ step "First installation"
 bash scripts/prod/deploy.sh
 
 step "What is open on this machine?"
-published="$(docker ps --format '{{.Names}} {{.Ports}}' | grep -- '->' || true)"
+# Real host bindings only; `docker ps` also lists ports that an image merely mentions.
+published="$(docker ps -q | xargs docker inspect -f '{{$n := .Name}}{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$n}} {{.HostIp}}:{{.HostPort}}>{{$p}} {{end}}{{end}}' | xargs -n 2 | LC_ALL=C sort)"
 echo "$published"
-[ "$published" = "sales-agent-prod-web-1 0.0.0.0:80->80/tcp, 0.0.0.0:443->443/tcp" ] || bad "unexpected published ports"
+[ "$published" = "/sales-agent-prod-web-1 0.0.0.0:443>443/tcp
+/sales-agent-prod-web-1 0.0.0.0:80>80/tcp" ] || bad "unexpected published ports"
 for port in 5432 6379 8000 8001 8080 8090 9000; do
   if timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null; then bad "port $port is open"; fi
 done

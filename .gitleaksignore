@@ -6,3 +6,7 @@
 669ee0ecc2eb1131504c798deac18f3624ab60b1:backend/tests/test_brain_llm.py:generic-api-key:25
 # R5-D: made-up test sentence in a constant named SECRET (first commit; renamed in the next). Not a real secret.
 18d5b7b7488d52b2ad3486a851bc0bc2049cc723:backend/tests/test_brain_lifecycle_integration.py:generic-api-key:52
+
+# Production Compose file: the same kind of JDBC address as above, not a secret.
+d56872593bde6e70ad29f7202ae827898820aeb7:compose.prod.yaml:generic-api-key:232
+d56872593bde6e70ad29f7202ae827898820aeb7:compose.prod.yaml:generic-api-key:302
