@@ -36,6 +36,7 @@ new_secrets() {
 out="$(new_secrets)"
 echo "$out"
 grep '^[A-Z_]*\(PASSWORD\|TOKEN\|SECRET\)=' .env.production | cut -d= -f2 | while read -r value; do
+  [ -n "$value" ] || continue  # empty optional secret (e.g. an unset tunnel token): nothing to mask
   echo "::add-mask::$value"
   if grep -qF -- "$value" <<<"$out"; then bad "a secret was printed"; fi
 done
