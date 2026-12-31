@@ -55,7 +55,7 @@ def names(value: object) -> set[str]:
 # ---- Compose ----------------------------------------------------------------------
 def test_only_caddy_publishes_and_only_80_and_443(services: dict) -> None:
     published = {name: s["ports"] for name, s in services.items() if "ports" in s}
-    # Loopback only: nothing is on the public interface (the tunnel is the public ingress).
+    # Loopback only: nothing on the public interface (the tunnel is the ingress).
     assert published == {"web": ["127.0.0.1:80:80/tcp", "127.0.0.1:443:443/tcp"]}
 
 
@@ -120,7 +120,8 @@ def test_long_running_services_restart_and_have_a_health_check(services: dict) -
         assert "stop_grace_period" in services[name]
         if name != "api":  # API ka health check Dockerfile me hai
             assert "healthcheck" in services[name], name
-    # cloudflared is profiled (tunnel) but long-running: it restarts and has a health check.
+    # cloudflared is profiled (tunnel) but long-running: it must restart and be
+    # health-checked, unlike the one-off jobs below.
     assert services["cloudflared"]["restart"] == "unless-stopped"
     assert "healthcheck" in services["cloudflared"]
     for name in set(services) - always - {"cloudflared"}:
