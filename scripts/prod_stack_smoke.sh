@@ -53,6 +53,7 @@ bash scripts/prod/deploy.sh
 
 step "What is open on this machine?"
 # Real host bindings only; `docker ps` also lists ports that an image merely mentions.
+# shellcheck disable=SC2016  # $n, $p and $b belong to the Docker template
 published="$(docker ps -q | xargs docker inspect -f '{{$n := .Name}}{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$n}} {{.HostIp}}:{{.HostPort}}>{{$p}} {{end}}{{end}}' | xargs -n 2 | LC_ALL=C sort)"
 echo "$published"
 [ "$published" = "/sales-agent-prod-web-1 0.0.0.0:443>443/tcp
