@@ -2,7 +2,19 @@
 
 Multi-tenant AI sales assistant platform (chat and real-time voice). This repository is built from scratch in phases.
 
-**Current status:** Part 1 (repository, Docker, CI) is verified. Phase 1 (settings, database, migrations, health checks) is done. From Phase 2, Row-Level Security, the tenants API, audit events, owner and runtime credential separation, request IDs with structured logging, and the identity tables are done. Keycloak, JWT and RBAC are not built, so the platform admin token is a temporary stand-in. There is no AI, RAG, voice or login yet.
+**Current status**
+
+| Area | State |
+|---|---|
+| Multi-tenant API, PostgreSQL row-level security, audit log, field encryption | Built |
+| Login (Keycloak, PKCE, MFA), roles and permissions | Built |
+| Sales assistant: text chat with Groq, own stage and tool logic, consent-gated lead capture, human handoff | Built |
+| Customer chat page, embeddable widget, admin dashboard | Built |
+| Voice | Only the browser's own speech input and read-aloud. No server-side voice (no WebRTC, no Pipecat) |
+| Production setup for one server (Compose, Caddy, backups, runbook) | Built and tested in CI. **Nothing is deployed** |
+| Team member management, knowledge base (RAG), LangGraph, MCP | Not built |
+
+Production: [runbook](docs/deployment/lightsail.md), [settings and security](docs/deployment/configuration.md), [backup and restore](docs/deployment/backup-restore.md).
 
 ## Prerequisites
 
@@ -20,14 +32,18 @@ Multi-tenant AI sales assistant platform (chat and real-time voice). This reposi
       app/api/                         health and tenants endpoints
       app/database/                    engine, sessions, tenant context, audit, provisioning
       app/logging_config.py            JSON logs and secret redaction
-      migrations/                      Alembic migrations (0001 to 0013)
+      migrations/                      Alembic migrations (0001 to 0017)
       tests/                           unit and PostgreSQL integration tests
       pyproject.toml                   dependencies and tool configuration
       requirements.lock                pinned runtime dependencies
       requirements-dev.lock            pinned runtime + dev dependencies
+    frontend/                          customer-chat (page and widget), admin-dashboard
     infra/docker/Dockerfile            API image
-    scripts/                           migration checks and Compose smoke test
-    compose.yaml                       api + postgres + redis + one-off db-bootstrap and migrate
+    infra/caddy/, infra/keycloak/      production web server and login server
+    scripts/                           checks and smoke tests (CI)
+    scripts/prod/                      production: secrets, deploy, backup, restore
+    compose.yaml                       development stack
+    compose.prod.yaml                  production stack (one server)
     .env.example                       safe configuration template
     docs/DEVOPS.md                     DevOps decisions and workflow
 
@@ -91,6 +107,7 @@ Run a command inside the API container (this runs in Linux inside the container,
 - **docker-build job:** builds the API image and scans it with Trivy (no push, no deploy)
 - **secret-scan job:** Gitleaks over the full history
 - **compose-integration job:** starts the stack, runs `db-bootstrap`, `migrate` and `scripts/compose_smoke.sh`, then starts Keycloak and runs `scripts/keycloak_smoke.sh`, checks the rate limits and a Redis outage with `scripts/rate_limit_smoke.sh`, runs the audit purge with `scripts/audit_purge_smoke.sh`, and last tests backup, restore and the 0012 rollback
+- **production-stack job:** starts `compose.prod.yaml` with real containers and throwaway secrets: install, owner login with MFA, closed addresses, backup, update and recovery from backups (`scripts/prod_stack_smoke.sh`)
 
 ## Rate limits
 

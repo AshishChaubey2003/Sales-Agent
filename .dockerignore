@@ -15,11 +15,16 @@ coverage.xml
 .env
 .env.*
 !.env.example
+**/node_modules
+**/dist
+**/dist-widget
+backend/tests
+PROJECT_*.md
 *.log
 logs
 docs
 README.md
 CHANGELOG.md
-compose.yaml
+compose*.yaml
 .vscode
 .idea

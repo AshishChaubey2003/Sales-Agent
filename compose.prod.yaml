@@ -1,0 +1,403 @@
+# Production stack for ONE server (AWS Lightsail, 4 GB). See docs/deployment/lightsail.md.
+#
+# Always run it through the wrapper, which picks the env file and refuses to
+# delete volumes:   bash scripts/prod/compose.sh ps
+#
+# This is a separate file, not an overlay on compose.yaml: Compose merges `ports`,
+# so an overlay could not remove the development ports. compose.yaml is unchanged.
+#
+# Networks
+#   public    Caddy only. The only network with published ports (80, 443).
+#   proxy     Caddy -> API and Keycloak. Internal, fixed addresses.
+#   data      API, worker and one-off jobs -> PostgreSQL and Redis. Internal.
+#   authdb    Keycloak -> its own PostgreSQL. Internal.
+#   egress    API -> internet, for the Groq API. Nothing is published on it.
+name: sales-agent-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-hardening: &hardening
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
+x-api-image: &api-image
+  image: sales-agent-api:${IMAGE_TAG:-local}
+  build:
+    context: .
+    dockerfile: infra/docker/Dockerfile
+
+x-app-db: &app-db
+  POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+
+# The official postgres and redis images start as root only to fix the volume owner,
+# then drop to their own user. These are the capabilities that step needs.
+x-db-caps: &db-caps ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+
+services:
+  web:
+    <<: *hardening
+    image: sales-agent-web:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: infra/caddy/Dockerfile
+      args:
+        # Public values only: all of them end up in the browser.
+        PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in the production env file}
+        CHAT_TENANT_ID: ${CHAT_TENANT_ID:-}
+        CHAT_PUBLIC_KEY: ${CHAT_PUBLIC_KEY:-}
+        CHAT_VOICE_LANG: ${CHAT_VOICE_LANG:-en-IN}
+    restart: unless-stopped
+    # IPv4 only on purpose. Docker forwards IPv6 through a helper that hides the
+    # visitor's address, and then all IPv6 visitors would share one rate limit.
+    ports:
+      - "0.0.0.0:80:80/tcp"
+      - "0.0.0.0:443:443/tcp"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in the production env file}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      # Only for the CI test (`local_certs`). check_env.py refuses it on a server.
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    cap_add: ["NET_BIND_SERVICE"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      public: {}
+      proxy:
+        ipv4_address: 172.30.10.10
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 20s
+    mem_limit: 192m
+
+  api:
+    <<: [*hardening, *api-image]
+    restart: unless-stopped
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --no-server-header
+      - --limit-concurrency=100
+      - --timeout-keep-alive=65
+      - --timeout-graceful-shutdown=25
+    environment:
+      <<: *app-db
+      APP_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD}
+      APP_PLATFORM_PASSWORD: ${APP_PLATFORM_PASSWORD:?Set APP_PLATFORM_PASSWORD}
+      PLATFORM_ADMIN_TOKEN: ${PLATFORM_ADMIN_TOKEN:?Set PLATFORM_ADMIN_TOKEN}
+      # The issuer is the public address (it is written in every token). The keys
+      # are fetched inside Docker, so a login does not depend on public DNS.
+      KEYCLOAK_ISSUER: https://${PUBLIC_HOST}/kc/realms/sales-agent
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/kc/realms/sales-agent/protocol/openid-connect/certs
+      KEYCLOAK_AUDIENCE: sales-agent-api
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      DATA_KEYS_FILE: /run/keys/data-keys.json
+      LLM_PROVIDER: groq
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
+      VISITOR_TOKEN_SECRET: ${VISITOR_TOKEN_SECRET:?Set VISITOR_TOKEN_SECRET}
+      VISITOR_TOKEN_TTL_SECONDS: ${VISITOR_TOKEN_TTL_SECONDS:-1800}
+      RATE_LIMIT_ADMIN_FAILURES: ${RATE_LIMIT_ADMIN_FAILURES:-5}
+      RATE_LIMIT_LOGIN_FAILURES: ${RATE_LIMIT_LOGIN_FAILURES:-30}
+      RATE_LIMIT_USER_REQUESTS: ${RATE_LIMIT_USER_REQUESTS:-120}
+      RATE_LIMIT_USER_DENIALS: ${RATE_LIMIT_USER_DENIALS:-20}
+      # Lower than the code defaults: a free Groq key allows few requests a minute.
+      RATE_LIMIT_USER_MESSAGES: ${RATE_LIMIT_USER_MESSAGES:-6}
+      RATE_LIMIT_VISITOR_SESSIONS: ${RATE_LIMIT_VISITOR_SESSIONS:-6}
+      RATE_LIMIT_VISITOR_REQUESTS: ${RATE_LIMIT_VISITOR_REQUESTS:-30}
+      RATE_LIMIT_VISITOR_TENANT_MESSAGES: ${RATE_LIMIT_VISITOR_TENANT_MESSAGES:-8}
+      # Only Caddy's own address. Never "*", never a whole public range.
+      FORWARDED_ALLOW_IPS: 172.30.10.10
+    volumes:
+      - "${DATA_KEYS_FILE:?Set DATA_KEYS_FILE to the key file on the server}:/run/keys/data-keys.json:ro"
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    networks:
+      proxy:
+        ipv4_address: 172.30.10.20
+      data: {}
+      egress: {}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    stop_grace_period: 35s
+    mem_limit: 512m
+
+  # Retention worker. DRY RUN: it only counts. Deleting needs `--apply`, which is a
+  # separate owner decision (docs/RETENTION.md). Do not add it here without approval.
+  maintenance-worker:
+    <<: [*hardening, *api-image]
+    restart: unless-stopped
+    command: ["python", "-m", "app.database.maintenance_worker", "loop"]
+    environment:
+      <<: *app-db
+      APP_MAINTENANCE_PASSWORD: ${APP_MAINTENANCE_PASSWORD:?Set APP_MAINTENANCE_PASSWORD}
+      MAINTENANCE_INTERVAL_SECONDS: ${MAINTENANCE_INTERVAL_SECONDS:-3600}
+      MAINTENANCE_AUDIT_PURGE_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.database.maintenance_worker", "health"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 2m
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 60s
+    mem_limit: 192m
+
+  postgres:
+    <<: *hardening
+    image: postgres:16-alpine
+    restart: unless-stopped
+    cap_add: *db-caps
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-voice_sales_agent}
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 60s
+    mem_limit: 512m
+
+  # Rate-limit counters only, every key expires. Losing them is harmless.
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    restart: unless-stopped
+    cap_add: *db-caps
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 48mb
+      - --maxmemory-policy
+      - volatile-ttl
+    volumes:
+      - redis_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    stop_grace_period: 20s
+    mem_limit: 128m
+
+  keycloak:
+    <<: *hardening
+    image: sales-agent-keycloak:${IMAGE_TAG:-local}
+    build:
+      context: .
+      dockerfile: infra/keycloak/Dockerfile
+    restart: unless-stopped
+    # The realm is imported only if it does not exist yet; a restart never
+    # overwrites users or settings.
+    command: ["start", "--optimized", "--import-realm"]
+    environment:
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: https://${PUBLIC_HOST}/kc
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # TLS ends at Caddy; this plain HTTP port exists only on the proxy network.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.30.10.10
+      # Replaces the placeholder in the imported realm (infra/keycloak/render_realm.py).
+      SALES_AGENT_PUBLIC_ORIGIN: https://${PUBLIC_HOST}
+      JAVA_OPTS_KC_HEAP: "-Xms256m -Xmx512m"
+    networks:
+      proxy:
+        ipv4_address: 172.30.10.30
+      authdb: {}
+    healthcheck: &kc-health
+      # No curl in the image, so bash's /dev/tcp on the private management port.
+      # The HTTP status decides (503 = not ready). Searching the text for "UP" is wrong:
+      # a report with "status":"DOWN" also names parts that are already "UP".
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /kc/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          read -r answer <&3 && [[ "$$answer" == *" 200 "* ]]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    stop_grace_period: 40s
+    mem_limit: 1024m
+
+  keycloak-db:
+    <<: *hardening
+    image: postgres:16-alpine
+    restart: unless-stopped
+    cap_add: *db-caps
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - keycloak_db_data:/var/lib/postgresql/data
+    networks: [authdb]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 60s
+    mem_limit: 256m
+
+  # Admin console, only while you need it: bash scripts/prod/keycloak_console.sh
+  # Its login page must run on an address that is not public, because Caddy blocks the
+  # master realm. So this is a second Keycloak on the same database whose address is
+  # the end of your SSH tunnel. It publishes nothing and never starts with `up`.
+  keycloak-console:
+    <<: *hardening
+    image: sales-agent-keycloak:${IMAGE_TAG:-local}
+    profiles: ["console"]
+    restart: "no"
+    command: ["start", "--optimized"]
+    environment:
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: http://localhost:8081/kc
+      KC_HTTP_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx384m"
+    networks:
+      proxy:
+        ipv4_address: 172.30.10.31
+      authdb: {}
+    healthcheck: *kc-health
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    mem_limit: 768m
+
+  # ---- one-off jobs (scripts/prod runs them; they never start with `up`) ----------
+
+  db-bootstrap:
+    <<: [*hardening, *api-image]
+    profiles: ["jobs"]
+    restart: "no"
+    command: ["python", "-m", "app.database.provision"]
+    environment:
+      <<: *app-db
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      APP_RUNTIME_PASSWORD: ${APP_RUNTIME_PASSWORD:?Set APP_RUNTIME_PASSWORD}
+      APP_PLATFORM_PASSWORD: ${APP_PLATFORM_PASSWORD:?Set APP_PLATFORM_PASSWORD}
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:?Set APP_OWNER_PASSWORD}
+      APP_MAINTENANCE_PASSWORD: ${APP_MAINTENANCE_PASSWORD:?Set APP_MAINTENANCE_PASSWORD}
+    networks: [data]
+    mem_limit: 256m
+
+  migrate:
+    <<: [*hardening, *api-image]
+    profiles: ["jobs"]
+    restart: "no"
+    command: ["python", "-m", "app.database.migrate"]
+    environment:
+      <<: *app-db
+      APP_OWNER_PASSWORD: ${APP_OWNER_PASSWORD:?Set APP_OWNER_PASSWORD}
+    networks: [data]
+    mem_limit: 256m
+
+  # First tenant and owner: python -m app.ops.first_owner (runbook, step 12).
+  first-owner:
+    <<: [*hardening, *api-image]
+    profiles: ["jobs"]
+    restart: "no"
+    entrypoint: ["python", "-m", "app.ops.first_owner"]
+    command: ["--help"]
+    environment:
+      <<: *app-db
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PLATFORM_ADMIN_TOKEN: ${PLATFORM_ADMIN_TOKEN:?Set PLATFORM_ADMIN_TOKEN}
+      API_INTERNAL_URL: http://api:8000
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/kc
+      KEYCLOAK_ISSUER: https://${PUBLIC_HOST}/kc/realms/sales-agent
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+    networks: [data, proxy]
+    mem_limit: 192m
+
+  # Realm settings as JSON for the backup. Keycloak masks client secrets in it.
+  realm-export:
+    <<: [*hardening, *api-image]
+    profiles: ["jobs"]
+    restart: "no"
+    command: ["python", "-m", "app.ops.realm_export"]
+    environment:
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080/kc
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD}
+    networks: [proxy]
+    mem_limit: 192m
+
+networks:
+  public: {}
+  proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.10.0/24
+          # Containers without a fixed address get one from the upper half, so
+          # nothing can ever take Caddy's trusted address.
+          ip_range: 172.30.10.128/25
+  data:
+    internal: true
+  authdb:
+    internal: true
+  egress: {}
+
+volumes:
+  postgres_data:
+  redis_data:
+  keycloak_db_data:
+  caddy_data:
+  caddy_config:

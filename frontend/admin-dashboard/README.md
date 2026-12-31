@@ -19,7 +19,7 @@ Uses the public client `sales-agent-admin` already in `infra/keycloak/realm-expo
 
 ## API access and CORS
 
-Admin routes have no CORS (only `/public/v1` does). The app therefore calls the API same-origin under `/api`. In dev, Vite proxies `/api` to the backend (prefix removed). In production a reverse proxy must do the same: serve the built `dist/` and forward `/api/*` to the backend. Production hosting is not set up yet.
+Admin routes have no CORS (only `/public/v1` does). The app therefore calls the API same-origin under `/api`. In dev, Vite proxies `/api` to the backend (prefix removed). In production a reverse proxy must do the same: serve the built `dist/` under `/admin/` and forward `/api/*` to the backend. `infra/caddy` does this (see `docs/deployment/lightsail.md`); nothing is deployed yet. Production builds use the base path `/admin/`, also for the login redirect; the dev server stays at `/`.
 
 ## Workspace
 

@@ -1,0 +1,124 @@
+# Public entry point of the production stack. PUBLIC_HOST comes from the env file.
+#
+# Rule: allow-list. A path is reachable only if it is named below; everything else
+# is 404. So a new admin route in the API or in Keycloak is closed by default.
+{
+	admin off
+	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+	{$CADDY_GLOBAL_OPTIONS}
+	servers {
+		max_header_size 32KB
+		timeouts {
+			read_header 10s
+			read_body 20s
+			write 120s
+			idle 2m
+		}
+	}
+}
+
+(page_headers) {
+	header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	header Permissions-Policy {args[0]}
+	# Page names in /assets/ change with their content; index.html must stay fresh.
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	@page not path /assets/*
+	header @page Cache-Control no-cache
+}
+
+# Health check inside the container. Port 8090 is never published.
+http://127.0.0.1:8090 {
+	respond /healthz 200
+	respond 404
+}
+
+{$PUBLIC_HOST} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	route {
+		# 1. Ways to write one path that another program could read as a different
+		#    path: encoded dots and slashes, backslashes, ";" parameters, "//" and
+		#    dot segments. No real page needs them, so refuse them outright.
+		@tricky vars_regexp {http.request.orig_uri} `(?i)^[^?]*(;|\\|//|%2e|%2f|%5c|%3b|%25|%00|/\.\.?(/|\?|$))`
+		respond @tricky 400
+
+		# 2. API. Only what the browser apps use.
+		handle /api/* {
+			request_body {
+				max_size 256KB
+			}
+			# /tenants and /tenants/{slug} are the platform admin API: not here. A
+			# tenant's own data is always /tenants/{uuid}/{something}.
+			@public_api path_regexp ^/api/(public/v1/[^/].*|auth/me|health|tenants/[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}/[^/].*)$
+			handle @public_api {
+				uri strip_prefix /api
+				reverse_proxy api:8000 {
+					# The platform admin token must never work from the internet.
+					header_up -X-Admin-Token
+					transport http {
+						dial_timeout 5s
+						response_header_timeout 100s
+					}
+				}
+			}
+			handle {
+				respond 404
+			}
+		}
+
+		# 3. Keycloak. Only our realm's login pages and their static files. The admin
+		#    console, the master realm, health and metrics are not listed.
+		handle /kc/* {
+			request_body {
+				max_size 256KB
+			}
+			@registration path_regexp (?i)^/kc/realms/sales-agent/clients-registrations(/|$)
+			handle @registration {
+				respond 404
+			}
+			@login path_regexp ^/kc/(realms/sales-agent(/.*)?|resources/.+)$
+			handle @login {
+				reverse_proxy keycloak:8080 {
+					transport http {
+						dial_timeout 5s
+						response_header_timeout 60s
+					}
+				}
+			}
+			handle {
+				respond 404
+			}
+		}
+
+		# 4. Admin dashboard (static files, "#/..." routes, so no fallback needed).
+		redir /admin /admin/ 308
+		handle_path /admin/* {
+			root * /srv/admin
+			import page_headers "camera=(), microphone=(), geolocation=()"
+			file_server
+		}
+
+		# 5. Widget: other websites load this file.
+		handle /widget.js {
+			root * /srv/widget
+			header Cross-Origin-Resource-Policy cross-origin
+			header Cache-Control "public, max-age=300"
+			file_server
+		}
+
+		# 6. Customer chat (static files). Unknown paths such as /docs, /redoc,
+		#    /openapi.json or /tenants are simply files that do not exist: 404.
+		handle {
+			root * /srv/chat
+			import page_headers "camera=(), microphone=(self), geolocation=()"
+			file_server
+		}
+	}
+}

@@ -4,6 +4,20 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Added (production deployment for one server; nothing is deployed)
+- `compose.prod.yaml`: Caddy, API, PostgreSQL, Redis, Keycloak with its own database and the retention worker (still a dry run). Only 80 and 443 are published; five separate networks, memory limits, log rotation, health checks, no root processes. `compose.yaml` is unchanged
+- `infra/caddy`: automatic HTTPS and an allow-list of public paths. API documentation, platform admin endpoints, the Keycloak console and the master realm are closed, also in encoded or dotted spellings
+- `infra/keycloak`: optimized production image; the production realm is rendered from `realm-export.json`, so there is one source
+- `scripts/prod`: secret and key generation, settings check, deploy, encrypted backup, restore (check, drill, apply to an empty server), temporary Keycloak console over SSH
+- `python -m app.ops.first_owner`: first company and owner, with MFA
+- CI job `production-stack`, tests, and `docs/deployment` (runbook, settings, backup)
+
+### Changed
+- Admin dashboard: production builds live under `/admin/`; the development server is unchanged
+
+### Fixed
+- `python -m app.crypto.check_keys --verify` reported FAIL for correctly encrypted messages because it used another column label than the app. Stored data was never affected
+
 ### Added (P9 PR 82: admin dashboard)
 - `frontend/admin-dashboard`: React + TypeScript + Vite dashboard for business staff. Keycloak sign-in (authorization code + PKCE, public client `sales-agent-admin`, tokens in memory only); every call goes to the existing tenant-scoped admin APIs with the user's bearer token, so RBAC and tenant isolation stay enforced by the server
 - Sections: Overview (live counts, derived 14-day trend, recent activity), Conversations (list, filter, transcript, handling status, handoff actions), Leads (masked list, confirm-then-reveal, audited), Human handoffs (pending / in progress / history), Widget settings (key, allowed origins, enable/disable, rotate with confirmation, install snippet builder), AI settings (default language), Team & account (retention settings, identity)
