@@ -104,7 +104,11 @@ services:
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN to run the tunnel}
+      # Empty default (not `:?`): Compose interpolates every service's variables when it
+      # parses the file, even profiled ones that will not start, so a required-form `:?`
+      # here would break `build`/`up` on any host without a token (including CI).
+      # deploy.sh starts this service only when the token is actually set.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
       # Metrics/health on loopback inside the container; never published.
       TUNNEL_METRICS: 127.0.0.1:2000
     read_only: true
