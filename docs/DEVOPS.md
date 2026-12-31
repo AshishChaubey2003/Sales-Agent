@@ -12,7 +12,8 @@ Decisions and workflow for the Part 1 foundation.
 | Image contents | Runtime lock only | Dev tools (Ruff, Pytest) stay out of the image |
 | Container user | Non-root (uid 10001) | Limits damage if the app is compromised |
 | Compose | api, postgres, redis; one-off db-bootstrap, migrate, audit-purge | Postgres holds the data, Redis holds the rate limit counters |
-| Host ports | Only the API is published (default 8001) | Database and cache are not reachable from outside Docker |
+| Production | `compose.prod.yaml`, a separate file | An overlay cannot remove the development ports. One server, Caddy in front, allow-listed paths |
+| Host ports (development) | Only the API is published (default 8001) | Database and cache are not reachable from outside Docker |
 | CI | GitHub Actions, `contents: read` only | Least privilege, no deploy, no registry push |
 
 ## Docker and Compose
@@ -32,7 +33,7 @@ Decisions and workflow for the Part 1 foundation.
 - The realm is imported from `infra/keycloak/realm-export.json` only if it does not exist yet.
 - MFA: users with the realm role `mfa-required` must use TOTP (flow `browser-mfa`). Assigning the role is manual until the API manages users.
 - The API gets `KEYCLOAK_ISSUER` (the browser address) and `KEYCLOAK_JWKS_URL` (the Compose network address) from `compose.yaml`.
-- Production mode (TLS, `start`, secret management) is not done.
+- Production runs Keycloak differently (own image, `start`, HTTPS behind Caddy): see [deployment/lightsail.md](deployment/lightsail.md).
 - To upgrade, change the image tag, the test that pins it, and check the Keycloak release notes.
 
 ## Local commands (PowerShell on Windows)
@@ -58,7 +59,9 @@ After changing dependencies in `pyproject.toml`, regenerate the lock files (see 
 
 `docker compose --profile maintenance run --rm audit-purge` shows how many `audit_events` rows per tenant are older than the tenant's retention (at least 365 days). Add `python -m app.database.purge_audit --apply` to delete them. Run it by hand, for example monthly; there is no scheduler. The job needs only `APP_MAINTENANCE_PASSWORD`, which must differ from the other passwords. Take a backup first if in doubt: a deleted audit row cannot be recreated.
 
-## Database backup and restore
+## Database backup and restore (development)
+
+For the production server use [deployment/backup-restore.md](deployment/backup-restore.md) instead.
 
 Run as the superuser. A dump as `app_owner` stops with an error, because RLS hides rows from it. Never use `docker compose down -v`.
 
@@ -116,7 +119,8 @@ File: `.github/workflows/backend-ci.yml`. Triggers: push to `main`, pull request
 - Job `compose-integration`: starts the stack, runs `db-bootstrap`, `migrate` and the smoke test, then imports the Keycloak realm into an empty database, checks the discovery document, and calls the API with a real token (`scripts/auth_smoke.py`).
 - The `quality` job also checks migrations up, down and up, enforces the coverage floor and runs Bandit.
 - The last step of `compose-integration` tests backup, restore and the 0012 rollback on `postgres:16-alpine`.
-- All four jobs are required checks in the `protect-main` ruleset.
+- Job `production-stack`: runs the production stack with real containers (`scripts/prod_stack_smoke.sh`) and scans the web image with Trivy. It deploys nothing. It is not a required check yet; add it to the ruleset once it has been green.
+- The other four jobs are required checks in the `protect-main` ruleset.
 - A failing step fails the job and the check.
 
 ### Action pinning

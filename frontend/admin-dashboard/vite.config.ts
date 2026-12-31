@@ -5,11 +5,16 @@ import { defineConfig, loadEnv } from "vite";
 // Dev only: the API has no CORS for admin routes, so the browser talks to the
 // dev server (same origin) and Vite forwards /api/* to the backend with the
 // /api prefix removed. In production a reverse proxy must do the same.
-export default defineConfig(({ mode }) => {
+//
+// Production builds are served under /admin/ by the Caddy reverse proxy
+// (infra/caddy/Caddyfile). The dev server keeps base "/" so the redirect URI
+// already registered for the dev client (http://localhost:5173/) is unchanged.
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const target = env.DEV_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
   return {
     plugins: [react()],
+    base: command === "build" ? "/admin/" : "/",
     // 5173 is the redirect URI already registered for the sales-agent-admin Keycloak client.
     server: {
       port: 5173,

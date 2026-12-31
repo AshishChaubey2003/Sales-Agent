@@ -6,12 +6,14 @@ Synthetic keys aur synthetic data hi. Koi database, koi asli secret.
 import base64
 import json
 import os
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from cryptography.exceptions import InvalidTag
 
+from app.brain import turn
 from app.crypto import (
     blind_index,
     decrypt,
@@ -22,6 +24,7 @@ from app.crypto import (
     request_hmac,
     verify_digest,
 )
+from app.crypto.check_keys import AEAD_COLUMNS
 from app.crypto.keys import KeyFileError, KeyProvider, KeyUnavailable
 
 TENANT_A = "11111111-1111-1111-1111-111111111111"
@@ -273,3 +276,15 @@ def test_errors_never_contain_plaintext_or_material(provider: KeyProvider) -> No
     with pytest.raises(KeyUnavailable) as kerr:
         provider.data_key("nope")
     assert material not in str(kerr.value)
+
+
+def test_key_check_uses_the_same_labels_as_the_app() -> None:
+    """Restore ki jaanch wahi label maange jo app likhte waqt lagati hai.
+
+    Pehle yahan "content" tha aur app "content_ciphertext" likhti thi: sahi backup
+    par bhi "FAIL" aata.
+    """
+    labels = {table: column for table, _, _, column, _ in AEAD_COLUMNS}
+    source = Path(turn.__file__).read_text(encoding="utf-8")
+    written = set(re.findall(r'table="messages",\s+column="(\w+)"', source))
+    assert written == {labels["messages"]}

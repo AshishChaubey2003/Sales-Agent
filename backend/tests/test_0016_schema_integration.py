@@ -18,6 +18,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
 
+from app.brain.conversations import message_row_key
 from app.config import BootstrapSettings, MaintenanceSettings, OwnerSettings, Settings
 from app.crypto import encrypt, load_key_provider
 from app.crypto.check_keys import build_report
@@ -584,8 +585,8 @@ def test_check_keys_counts_and_canary_decrypts(
             "hello there",
             tenant_id=tenants["a"],
             table="messages",
-            column="content",
-            row_key=f"{conv}|1",
+            column="content_ciphertext",
+            row_key=message_row_key(conv, 1),
         )
         s.execute(
             text(
@@ -614,8 +615,8 @@ def test_check_keys_flags_a_missing_key(
             "hello",
             tenant_id=tenants["a"],
             table="messages",
-            column="content",
-            row_key=f"{conv}|1",
+            column="content_ciphertext",
+            row_key=message_row_key(conv, 1),
         )
         s.execute(
             text(

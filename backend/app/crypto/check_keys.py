@@ -27,7 +27,8 @@ AEAD_COLUMNS = (
         "messages",
         "content_key_id",
         "content_ciphertext",
-        "content",
+        # Wahi naam jisse app encrypt karti hai (app/brain/turn.py).
+        "content_ciphertext",
         "conversation_id::text || '|' || seq::text",
     ),
     (

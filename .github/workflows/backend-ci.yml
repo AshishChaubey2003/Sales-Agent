@@ -224,3 +224,46 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose --profile auth down
+
+  # Production stack (compose.prod.yaml) with real containers: install, owner login,
+  # blocked paths, backup, update and disaster recovery. Deploys nothing.
+  production-stack:
+    name: Production stack test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+
+      - name: ShellCheck
+        run: shellcheck -x -P scripts/prod scripts/prod/*.sh scripts/prod_*.sh
+
+      - name: Compose files are valid and development is unchanged
+        run: |
+          POSTGRES_PASSWORD=x APP_RUNTIME_PASSWORD=y docker compose -f compose.yaml config --quiet
+
+      - name: Install, use, back up, update and recover the stack
+        run: bash scripts/prod_stack_smoke.sh
+
+      - name: Trivy scan of the web image (HIGH and CRITICAL, fixable only)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: sales-agent-web:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Show status and logs on failure
+        if: failure()
+        run: |
+          docker ps -a
+          for name in web api keycloak postgres keycloak-db maintenance-worker; do
+            echo "=== $name"; docker logs --tail=60 "sales-agent-prod-$name-1" 2>&1 || true
+          done
+    env:
+      IMAGE_TAG: ci

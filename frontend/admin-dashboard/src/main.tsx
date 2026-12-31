@@ -11,7 +11,7 @@ const cfg = readConfig(import.meta.env as unknown as Record<string, string | und
 if (!cfg.ok) {
   root.render(<ConfigProblems problems={cfg.problems} />);
 } else {
-  const client = new OidcClient({ issuer: cfg.config.oidcIssuer, clientId: cfg.config.oidcClientId, redirectUri: `${window.location.origin}/` }, browserDeps());
+  const client = new OidcClient({ issuer: cfg.config.oidcIssuer, clientId: cfg.config.oidcClientId, redirectUri: `${window.location.origin}${import.meta.env.BASE_URL}` }, browserDeps());
   root.render(
     <StrictMode>
       <App config={cfg.config} client={client} search={window.location.search} />
