@@ -249,6 +249,8 @@ services:
       authdb: {}
     healthcheck: &kc-health
       # No curl in the image, so bash's /dev/tcp on the private management port.
+      # The HTTP status decides (503 = not ready). Searching the text for "UP" is wrong:
+      # a report with "status":"DOWN" also names parts that are already "UP".
       test:
         - CMD
         - bash
@@ -256,7 +258,7 @@ services:
         - >-
           exec 3<>/dev/tcp/127.0.0.1/9000 &&
           printf 'GET /kc/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
-          grep -q '"UP"' <&3
+          read -r answer <&3 && [[ "$$answer" == *" 200 "* ]]
       interval: 15s
       timeout: 5s
       retries: 20

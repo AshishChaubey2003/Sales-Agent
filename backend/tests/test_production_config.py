@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -166,6 +167,29 @@ def test_keycloak_runs_in_production_mode(services: dict) -> None:
     for name, service in services.items():
         if name != "keycloak-console":
             assert "localhost" not in json.dumps(service.get("environment", {})), name
+
+
+def test_keycloak_health_check_is_false_while_it_starts(services: dict) -> None:
+    """DOWN jawab me bhi kuch hisson ka "UP" hota hai; faisla HTTP status ka hai."""
+    check = services["keycloak"]["healthcheck"]["test"]
+    assert services["keycloak-console"]["healthcheck"]["test"] == check
+    script = check[-1].replace("$$", "$")
+    body = '{"status": "%s", "checks": [{"name": "x", "status": "UP"}]}'
+    for status, body_status, healthy in (
+        ("503 Service Unavailable", "DOWN", False),
+        ("200 OK", "UP", True),
+    ):
+        reply = f"HTTP/1.1 {status}\r\n\r\n{body % body_status}"
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            process = subprocess.Popen(
+                ["bash", "-c", script.replace("/9000", f"/{port}")]
+            )
+            connection, _ = server.accept()
+            with connection:
+                assert b"GET /kc/health/ready " in connection.recv(4096)
+                connection.sendall(reply.encode())
+                assert (process.wait(timeout=10) == 0) is healthy
 
 
 def test_images_use_the_same_versions_as_development(services: dict) -> None:
