@@ -62,7 +62,8 @@ for port in 5432 6379 8000 8001 8080 8090 9000; do
   if timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null; then bad "port $port is open"; fi
 done
 ok "only 80 and 443"
-uids() { docker top "sales-agent-prod-$1-1" -eo uid,comm | tail -n +2 | awk '{print $1}' | sort -u | xargs; }
+# The user of each service's main process, seen from the host.
+uids() { ps -o uid= -p "$(docker inspect -f '{{.State.Pid}}' "sales-agent-prod-$1-1")" | xargs; }
 for pair in web:10001 api:10001 maintenance-worker:10001 keycloak:1000 postgres:70 keycloak-db:70 redis:999; do
   found="$(uids "${pair%:*}")"
   [ "$found" = "${pair#*:}" ] || bad "${pair%:*} runs as uid $found"
