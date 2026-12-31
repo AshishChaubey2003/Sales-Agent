@@ -19,19 +19,10 @@ compose build web
 say "3/7 Starting the databases"
 compose up -d --wait postgres redis keycloak-db
 
-companies=0
-if [ "$(app_sql "$COUNT_TABLES")" != 0 ]; then
-  # Fails on a half-finished first installation without this table: then there is no data.
-  companies="$(app_sql 'select count(*) from tenants' 2>/dev/null || echo 0)"
-fi
-if [ "$companies" = 0 ]; then
-  say "4/7 No company exists yet: nothing to back up"
-elif [ "${SKIP_BACKUP:-}" = 1 ]; then
-  say "4/7 Existing data found. Backup SKIPPED because SKIP_BACKUP=1"
-else
-  say "4/7 Existing data found: backup first"
-  bash "$ROOT/scripts/prod/backup.sh" || die "the backup failed, so nothing was updated"
-fi
+say "4/7 Backup before any change"
+# Fail-closed (scripts/prod/lib.sh): stops the whole deployment if it cannot be sure
+# whether the database holds data, so migrations never run without a needed backup.
+pre_migration_backup
 
 say "5/7 Database roles, passwords and migrations"
 compose run --rm -T db-bootstrap
