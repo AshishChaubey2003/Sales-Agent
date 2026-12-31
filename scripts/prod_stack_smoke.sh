@@ -160,7 +160,7 @@ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
 
 step "Update: the same command again, with a backup first"
 bash scripts/prod/deploy.sh >"$WORK/update.txt" || { cat "$WORK/update.txt"; bad "update failed"; }
-grep -q "Existing data found: backup first" "$WORK/update.txt"
+grep -q "backing up before any migration" "$WORK/update.txt"
 [ "$(find "$BACKUP_DIR/daily" -name '*.tar' | wc -l)" = 2 ] || bad "no backup before the update"
 login again
 

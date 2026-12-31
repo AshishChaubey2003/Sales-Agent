@@ -4,6 +4,12 @@ All notable changes to this project are recorded here.
 
 ## [Unreleased]
 
+### Fixed (pre-deployment hardening)
+- `scripts/prod/deploy.sh` could skip the pre-migration backup if the "does the database hold data?" query failed transiently (`… || echo 0` treated an error as an empty database). The decision now lives in `pre_migration_backup` (`scripts/prod/lib.sh`) and is fail-closed: it backs up when data is confirmed, allows the first-install path only when absence is confirmed, and stops the deployment on any error, empty or unexpected answer, or backup failure — so migrations never run without a required backup. New `scripts/prod/test_deploy_backup.sh` covers every case (run in CI).
+
+### Security (reassessed, no code version change)
+- Caddy 2.11.9 is the newest release; its bundled Go stdlib/`x/net`/`klauspost-compress` carry HIGH denial-of-service CVEs with no fixed Caddy release yet. Only CVE-2026-97044 (CPU cost of a long TLS SNI) is reachable in this configuration; the rest are not reached or not affected. Documented in `docs/deployment/configuration.md` with compensating controls and the upgrade trigger. `apk upgrade` patches only OS packages, not the Go binary.
+
 ### Added (production deployment for one server; nothing is deployed)
 - `compose.prod.yaml`: Caddy, API, PostgreSQL, Redis, Keycloak with its own database and the retention worker (still a dry run). Only 80 and 443 are published; five separate networks, memory limits, log rotation, health checks, no root processes. `compose.yaml` is unchanged
 - `infra/caddy`: automatic HTTPS and an allow-list of public paths. API documentation, platform admin endpoints, the Keycloak console and the master realm are closed, also in encoded or dotted spellings

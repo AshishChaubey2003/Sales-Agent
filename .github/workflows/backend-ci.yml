@@ -243,6 +243,9 @@ jobs:
       - name: ShellCheck
         run: shellcheck -x -P scripts/prod scripts/prod/*.sh scripts/prod_*.sh
 
+      - name: Backup-decision unit tests (fail-closed, no Docker)
+        run: bash scripts/prod/test_deploy_backup.sh
+
       - name: Compose files are valid and development is unchanged
         run: |
           POSTGRES_PASSWORD=x APP_RUNTIME_PASSWORD=y docker compose -f compose.yaml config --quiet

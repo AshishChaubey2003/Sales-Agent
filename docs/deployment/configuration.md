@@ -66,11 +66,77 @@ request. There is no daily limit in the app.
 - No page for team members; owners are added on the command line.
 - No email from Keycloak (no "forgot password"); reset passwords in the console.
 - A visitor network with one shared address (an office) shares the limit of new chats.
-- **Caddy 2.11.9** (the newest release on 31 Dec 2026) contains Go libraries with 8 known HIGH
-  findings, mostly denial of service. No fixed Caddy release exists yet. CI reports them on every
-  run. When a newer version is out, change the version in `infra/caddy/Dockerfile` and deploy.
 - PostgreSQL and Redis follow their major version. Get fixes regularly with
   `bash scripts/prod/compose.sh pull postgres redis keycloak-db`, then `deploy.sh`.
+
+## Caddy vulnerability status (reassessed 31 Dec 2026)
+
+`infra/caddy/Dockerfile` builds on `caddy:2.11.9-alpine`, which is the newest Caddy
+release (tags stop at 2.11.9). Its compiled `/usr/bin/caddy` embeds Go stdlib 1.27.3,
+`golang.org/x/net` 0.60.0 and `klauspost/compress` 1.20.1, each with HIGH denial-of-service
+CVEs fixed upstream in Go 1.27.5/1.26.12, `x/net` 0.62.0/0.64.0 and `compress` 1.20.2.
+
+**Decision: NO FIXED CADDY RELEASE EXISTS.** The `apk upgrade` line patches only Alpine OS
+packages (busybox, openssl); it does not touch the Go binary, so these library CVEs remain
+until Caddy itself is rebuilt against patched Go and dependencies. Caddy's `main` branch has
+already moved to Go 1.27 / `x/net` 0.65.0 / `compress` 1.21.0, so the next Caddy release is
+expected to clear them. We do **not** change the version or build from an unreleased commit
+for a demo (no evidence of a fixed release, and an unreleased build is itself untested). CI
+reports these findings on every run (non-blocking, `vuln-type: library`).
+
+Reachability in *this* configuration (`infra/caddy/Caddyfile`), from source inspection only:
+
+| CVE | Component | Reachable here? | Why |
+|---|---|---|---|
+| CVE-2026-97044 | net/http + x/net IDNA | **Yes, pre-auth** | certmagic runs `idna.Lookup.ToASCII` on the attacker's TLS SNI before matching. CPU cost grows with a long internationalized SNI |
+| CVE-2026-97047 | httputil ReverseProxy trailers | Low | our only upstreams are our own `api`/`keycloak` containers, not attacker-controlled backends |
+| CVE-2026-97048 / 97049 | net/http + mime/multipart | Low | Caddy streams request bodies to the upstream rather than parsing multipart; `request_body max_size 256KB` on `/api` and `/kc`; no FastCGI |
+| CVE-2026-97050 | encoding/json | No | the admin API is disabled; config JSON is operator-supplied at boot, never request data |
+| CVE-2026-97053 | net/http HTTPS-proxy client | Not affected | Caddy is not configured to use an `https://` forward proxy |
+| CVE-2026-78661 | x/net/html | Not reached | no `templates` or `markdown` handler is configured |
+| CVE-2026-116591 | klauspost/compress zstd | Not reached | `encode zstd` only *compresses responses* (`zstd.NewWriter`); the vulnerable decoder path is never used on request input |
+
+**Required compensating controls while unpatched.** The one genuinely reachable vector,
+CVE-2026-97044, is *CPU* exhaustion during the TLS handshake — it happens before any
+HTTP-layer control (allow-list, `request_body max_size`, app rate limits) can apply. Two things
+that look like they should help do **not**:
+
+- a container `mem_limit` bounds memory, not CPU;
+- `read_header 10s` is an I/O *deadline*, not a CPU budget. In current Go it does feed the
+  TLS-handshake deadline (`min(ReadTimeout, WriteTimeout, ReadHeaderTimeout)`), so it is *not*
+  purely a post-handshake HTTP timeout — but a deadline only aborts a handshake that is slow in
+  wall-clock I/O; it cannot interrupt a goroutine already burning CPU inside IDNA. It therefore
+  does **not** mitigate this CVE and must not be cited as doing so.
+
+What actually limits the damage is operational: a single, low-traffic demo instance, and an
+impact confined to availability (never data exposure or integrity). Accepted as a documented
+risk for a demo. If this ever carries real traffic, put a TLS-terminating CDN/WAF (for example
+Cloudflare) in front, or move to a fixed Caddy release as soon as one ships.
+
+**Upgrade procedure when a fixed Caddy is released.** Change the `FROM caddy:<version>-alpine`
+line in `infra/caddy/Dockerfile`, run `bash scripts/prod/deploy.sh` (which rebuilds `web` and,
+because data exists, backs up first), then confirm the CI "Trivy report for the Caddy program
+itself" step is clean on the new version.
+
+## First install, updates and backup failure
+
+`scripts/prod/deploy.sh` step 4 (`pre_migration_backup` in `scripts/prod/lib.sh`) decides
+**fail-closed** whether to back up before running migrations:
+
+- It asks the database once whether the `tenants` table holds any row.
+- **Confirmed data** (at least one tenant): it runs `scripts/prod/backup.sh` first, and if that
+  backup fails the whole deployment stops — migrations do not run.
+- **Confirmed none** (no `tenants` table yet, or it is empty): first-install path, nothing to
+  back up.
+- **Anything else** — a connection error, a query failure, or an unexpected/empty answer — stops
+  the deployment. A transient fault can never be mistaken for an empty database and silently skip
+  the backup.
+- `SKIP_BACKUP=1` skips the backup even when data exists; it is used only by the restore flow,
+  right after a backup has just been restored onto a fresh server.
+
+`scripts/prod/test_deploy_backup.sh` covers all of these (empty, populated, transient failure,
+SQL failure, invalid output, backup failure, and the successful backup-then-migrate path) with
+no Docker; CI runs it in the production-stack job.
 
 ## Changing the hostname
 
