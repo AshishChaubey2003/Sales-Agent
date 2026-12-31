@@ -14,6 +14,7 @@ close() {
   # normal one read your changes. Logins are down for about a minute.
   say "Restarting Keycloak so that it sees your changes"
   compose restart keycloak
+  compose up -d --wait --wait-timeout 240 keycloak
 }
 trap close EXIT
 trap 'exit 1' INT TERM
