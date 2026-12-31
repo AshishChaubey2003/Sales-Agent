@@ -135,6 +135,11 @@ def check(values: dict[str, str]) -> tuple[list[str], list[str]]:
     for name in ("GROQ_API_KEY", "GROQ_MODEL"):
         if not values.get(name):
             warnings.append(f"{name} is empty: the assistant will not answer")
+    if not values.get("CLOUDFLARE_TUNNEL_TOKEN"):
+        warnings.append(
+            "CLOUDFLARE_TUNNEL_TOKEN is empty: the Cloudflare tunnel will not start "
+            "(the stack has no public ingress)"
+        )
     return errors, warnings
 
 

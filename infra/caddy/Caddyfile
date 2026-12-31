@@ -33,6 +33,12 @@ http://127.0.0.1:8090 {
 }
 
 {$PUBLIC_HOST} {
+	# Behind Cloudflare Tunnel the origin has no public port, so public ACME cannot
+	# complete. Caddy serves its own internal (self-signed) certificate; cloudflared
+	# connects to it with "No TLS Verify" (set on the Cloudflare public hostname). The
+	# browser still receives a real, trusted certificate from Cloudflare's edge.
+	tls internal
+
 	encode zstd gzip
 
 	header {

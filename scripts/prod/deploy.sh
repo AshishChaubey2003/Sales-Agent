@@ -32,6 +32,15 @@ say "6/7 Starting the services"
 compose up -d --wait --wait-timeout 300 keycloak
 compose up -d --wait --wait-timeout 180 api maintenance-worker web
 
+# Public ingress is Cloudflare Tunnel. Start it only when its token is set, so a
+# server without the token (and CI) simply runs the stack with no public ingress.
+if [ -n "$(env_value CLOUDFLARE_TUNNEL_TOKEN)" ]; then
+  say "    Starting the Cloudflare tunnel"
+  compose --profile tunnel up -d --wait --wait-timeout 120 cloudflared
+else
+  say "    CLOUDFLARE_TUNNEL_TOKEN not set: tunnel not started (no public ingress yet)"
+fi
+
 say "7/7 Status"
 compose ps
 echo

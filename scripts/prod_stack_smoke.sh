@@ -56,12 +56,15 @@ step "What is open on this machine?"
 # shellcheck disable=SC2016  # $n, $p and $b belong to the Docker template
 published="$(docker ps -q | xargs docker inspect -f '{{$n := .Name}}{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$n}} {{.HostIp}}:{{.HostPort}}>{{$p}} {{end}}{{end}}' | xargs -n 2 | LC_ALL=C sort)"
 echo "$published"
-[ "$published" = "/sales-agent-prod-web-1 0.0.0.0:443>443/tcp
-/sales-agent-prod-web-1 0.0.0.0:80>80/tcp" ] || bad "unexpected published ports"
+# Loopback only: web binds 80/443 to 127.0.0.1, never 0.0.0.0, so nothing is on the
+# server's public interface. The public ingress is Cloudflare Tunnel (cloudflared),
+# which is not started here (no token in CI).
+[ "$published" = "/sales-agent-prod-web-1 127.0.0.1:443>443/tcp
+/sales-agent-prod-web-1 127.0.0.1:80>80/tcp" ] || bad "unexpected published ports"
 for port in 5432 6379 8000 8001 8080 8090 9000; do
   if timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$port" 2>/dev/null; then bad "port $port is open"; fi
 done
-ok "only 80 and 443"
+ok "only 80 and 443, and only on loopback"
 # The user of each service's main process, seen from the host.
 uids() { ps -o uid= -p "$(docker inspect -f '{{.State.Pid}}' "sales-agent-prod-$1-1")" | xargs; }
 for pair in web:10001 api:10001 maintenance-worker:10001 keycloak:1000 postgres:70 keycloak-db:70 redis:999; do
