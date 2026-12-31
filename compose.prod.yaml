@@ -54,11 +54,15 @@ services:
         CHAT_PUBLIC_KEY: ${CHAT_PUBLIC_KEY:-}
         CHAT_VOICE_LANG: ${CHAT_VOICE_LANG:-en-IN}
     restart: unless-stopped
-    # IPv4 only on purpose. Docker forwards IPv6 through a helper that hides the
-    # visitor's address, and then all IPv6 visitors would share one rate limit.
+    # Loopback only: nothing is published on the server's public interface. The public
+    # ingress is Cloudflare Tunnel (the `cloudflared` service below), which reaches Caddy
+    # over the internal `public` network — so the Lightsail IP cannot be hit directly and
+    # the Caddy TLS/SNI path is unreachable from the internet. These 127.0.0.1 bindings
+    # exist only for on-host checks and the CI smoke test; remove them for zero host
+    # bindings. IPv4 only on purpose (an IPv6 helper would hide the visitor's address).
     ports:
-      - "0.0.0.0:80:80/tcp"
-      - "0.0.0.0:443:443/tcp"
+      - "127.0.0.1:80:80/tcp"
+      - "127.0.0.1:443:443/tcp"
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?Set PUBLIC_HOST in the production env file}
       ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
@@ -85,6 +89,42 @@ services:
       start_period: 10s
     stop_grace_period: 20s
     mem_limit: 192m
+
+  # Cloudflare Tunnel: the ONLY public ingress. cloudflared dials OUT to Cloudflare
+  # (no inbound port on this server); Cloudflare routes the public hostname to Caddy
+  # over the internal `public` network. The hostname->service mapping and "No TLS
+  # Verify" are configured on the Cloudflare side (remotely-managed/token tunnel), so
+  # nothing about the route lives here. Started only when CLOUDFLARE_TUNNEL_TOKEN is
+  # set (scripts/prod/deploy.sh brings it up with `--profile tunnel`); it never starts
+  # with a plain `up`, so CI and the compose integration test are unaffected.
+  cloudflared:
+    <<: *hardening
+    image: cloudflare/cloudflared:latest  # pin to a digest before production (see docs/deployment)
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      # Empty default (not `:?`): Compose interpolates every service's variables when it
+      # parses the file, even profiled ones that will not start, so a required-form `:?`
+      # here would break `build`/`up` on any host without a token (including CI).
+      # deploy.sh starts this service only when the token is actually set.
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      # Metrics/health on loopback inside the container; never published.
+      TUNNEL_METRICS: 127.0.0.1:2000
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    networks: [public]
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "cloudflared", "--version"]
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+    mem_limit: 128m
 
   api:
     <<: [*hardening, *api-image]

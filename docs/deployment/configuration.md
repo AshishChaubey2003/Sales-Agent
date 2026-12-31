@@ -145,6 +145,35 @@ real-database first-install path is exercised by the production-stack integratio
 runs `deploy.sh` against a freshly created PostgreSQL where the `tenants` table does not yet
 exist.
 
+## Cloudflare Tunnel (public ingress)
+
+The server publishes **no ports on its public interface**: `web` binds 80/443 to `127.0.0.1`
+only, and the sole public ingress is a Cloudflare Tunnel. `cloudflared` (a profiled service in
+`compose.prod.yaml`) dials **outbound** to Cloudflare and Cloudflare routes the public hostname
+to Caddy over the internal `public` network. Because nothing listens on the public interface, the
+origin IP cannot be reached directly and Caddy's TLS/SNI handshake is unreachable from the
+internet — which is why this is the chosen mitigation for the unpatched Caddy CVE-2026-97044
+above (the bug is not fixed; it is made unreachable).
+
+Setup:
+
+1. Point the free subdomain's nameservers at Cloudflare (Free plan) and wait for the zone to go
+   Active.
+2. Create a **named tunnel** in the Cloudflare dashboard (Zero Trust → Networks → Tunnels). Add a
+   **public hostname** mapping your hostname to the service `https://web:443`, and under the
+   hostname's TLS settings enable **No TLS Verify** (Caddy serves its own internal certificate —
+   see `tls internal` in `infra/caddy/Caddyfile`). Adding the public hostname also creates the
+   proxied DNS record.
+3. Copy the tunnel's **connector token** into `CLOUDFLARE_TUNNEL_TOKEN` in `.env.production`
+   (the env file is mode 600; the token is a bearer credential — never commit it or put it in the
+   image). Pin `cloudflare/cloudflared` to a digest in `compose.prod.yaml` before production.
+4. `scripts/prod/deploy.sh` starts `cloudflared` automatically whenever the token is set (via
+   `--profile tunnel`); with no token it skips the tunnel and the stack has no public ingress.
+
+On the Lightsail host, keep the firewall closed to inbound 80/443 (SSH from your own address
+only) as defence in depth — the loopback bindings already keep those ports off the public
+interface.
+
 ## Changing the hostname
 
 The name is part of the login identity of every user (`issuer` in the `users` table) and of the
